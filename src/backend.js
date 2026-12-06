@@ -540,7 +540,10 @@ export async function contractRequest(kind, f) {
   if (configured) {
     const { data, error } = await sb.rpc("contract_request", { p: row });
     if (error) throw new Error("Senden hat nicht geklappt. Bitte noch einmal versuchen.");
-    return { ...row, id: data.id, at: data.at };
+    // Eingangsbestätigung per E-Mail (§ 312k Abs. 4 BGB); scheitert sie, bleibt die Bestätigung auf dem Bildschirm
+    let mailed = false;
+    try { const r = await sb.functions.invoke("bestaetigung", { body: { id: data.id } }); mailed = !!r.data?.sent; } catch {}
+    return { ...row, id: data.id, at: data.at, mailed };
   }
   return { ...row, id: "vorschau", at: at.toISOString() };
 }

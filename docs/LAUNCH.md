@@ -68,3 +68,9 @@ Neue Liegenschaften können 30 Tage alles testen; danach ist ohne Abo nur 1 Wohn
 Mehrere Posten im Abo werden zusammengeführt (Module vereinigt, Wohnungen = größte Menge). Ein Posten ohne `modules` bedeutet „alles“. Deckel: Summe der Module je Einheit nie über dem Staffelpreis; Komplett-Tarif deshalb als eigener Preis ohne `modules` anlegen statt Einzelmodule zu addieren. Monatliche Abbuchung erst ab 5 € (Stripe-Gebühr ca. 0,25 € + 1,5 %), darunter jährlich.
 
 **Produktname ändern:** `VITE_APP_NAME=NeuerName npm run build` ersetzt „Hauswerk“ in App, Seiten, Manifest und Service Worker. Interne Speicher-Schlüssel (hw.*) bleiben, damit vorhandene Daten weiter passen. Icons und Domain separat tauschen.
+
+**Pflicht vor dem ersten Verkauf (Stand 12/2026):**
+- E-Mail-Bestätigung für Kündigung und Widerruf: Funktion `supabase/functions/bestaetigung` (Resend, Gratisstufe 3.000 Mails/Monat). Braucht eine eigene Domain zum Versenden: `supabase secrets set RESEND_API_KEY=… MAIL_FROM="Hauswerk <bestaetigung@domain.de>" OPERATOR_MAIL=…`, dann `supabase functions deploy bestaetigung --no-verify-jwt`. Ohne Schlüssel zeigt vertrag.html die Bestätigung nur am Bildschirm, dann Bestätigung von Hand mailen.
+- Verlängerungserinnerung für Jahresabos: in Stripe unter Einstellungen › Billing › Kunden-E-Mails „Bevorstehende Verlängerungen“ einschalten (kostenlos).
+- Payment Links: „Zustimmung zu den AGB“ einschalten (Link auf agb.html) und als eigenen Text: „Ich verlange ausdrücklich, dass Hauswerk sofort beginnt. Mir ist bekannt, dass ich bei Widerruf den Wert der bis dahin genutzten Leistung anteilig zahle.“ Den Kaufen-Knopf „Zahlungspflichtig bestellen“ oder „Abonnieren“ nennen (§ 312j Abs. 3 BGB).
+- Impressum, AGB, Datenschutz: Name, Anschrift und USt-Status eintragen (Platzhalter „[ANGABE FEHLT]“).

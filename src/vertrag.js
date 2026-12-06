@@ -14,7 +14,7 @@ function view() {
     <div class="callout"><b>${kind === "widerruf" ? "Dein Widerruf" : "Deine Kündigung"} ist eingegangen</b> am ${esc(new Date(data.at).toLocaleString("de-DE"))}.</div>
     <p><b>Inhalt:</b> ${kind === "widerruf" ? "Widerruf des Vertrags" : (data.when_wanted === "ausserordentlich" ? "Außerordentliche Kündigung" : "Kündigung zum nächstmöglichen Zeitpunkt")}<br>
     <b>Name:</b> ${esc(data.name)}<br><b>E-Mail:</b> ${esc(data.email)}<br><b>Vertrag:</b> ${esc(data.contract || "–")}${data.note ? `<br><b>Hinweis:</b> ${esc(data.note)}` : ""}<br><b>Vorgangsnummer:</b> ${esc(data.id)}</p>
-    <p>Bitte speichere oder drucke diese Bestätigung.</p><p><button type="button" onclick="print()">Drucken oder als PDF speichern</button></p>`;
+    <p>${data.mailed ? `Eine Bestätigung ist per E-Mail an ${esc(data.email)} unterwegs. ` : ""}Bitte speichere oder drucke diese Bestätigung.</p><p><button type="button" onclick="print()">Drucken oder als PDF speichern</button></p>`;
   return `<p><a href="./">‹ Zurück zu Hauswerk</a></p><h1>${t.h}</h1>
   <div class="seg" style="margin-bottom:12px"><button type="button" data-k="kuendigung" aria-pressed="${kind === "kuendigung"}">Kündigen</button><button type="button" data-k="widerruf" aria-pressed="${kind === "widerruf"}">Widerrufen</button></div>
   <p>${t.intro}</p>
