@@ -306,7 +306,7 @@ const V={};
 V["v-start"]=()=>{
   const occ=occupied().length;const open=S.damages.filter(d=>d.status!=="erledigt");const unread=S.messages.filter(m=>m.unread&&m.from==="tenant").length;
   const wd=wasteDates(2)[0];const cws=houses().map(h=>({h,w:cleaningWeeks(1,h)[0]})).filter(x=>x.w);
-  return `<div><div class="eyebrow">${esc(S.house.name)}, ${esc(S.house.city)}</div><h2>Übersicht</h2></div>
+  return `<div><div class="eyebrow">${esc(S.house.name)}, ${esc(S.house.city)}</div><h2>Übersicht</h2></div>${startBox()}
   <div class="kpis">
     <a class="kpi kbtn" href="#v-units"><span class="l">Wohnungen</span><span class="v">${occ}/${S.units.length}</span><span class="s">vermietet</span></a>
     <button type="button" class="kpi kbtn" data-sheet="ll-dmg"><span class="l">Offene Schäden</span><span class="v ${open.length?"warn":"ok"}">${open.length}</span><span class="s">${open.filter(d=>d.urgency==="dringend").length} dringend <span class="go">›</span></span></button>
@@ -328,7 +328,7 @@ V["v-units"]=()=>{
   const hs=houses();const H=state.uh&&hs.includes(state.uh)?state.uh:"";const q=(state.uq||"").toLowerCase();
   const shown=sortUnits(S.units.filter(u=>!H||u.hnr===H));
   return `<div><div class="eyebrow">${esc(S.house.name)}, ${esc(S.house.city)}</div><h2>Wohnungen</h2></div>
-  <div class="row"><button type="button" class="primary" id="unitnewbtn">+ Wohnung anlegen</button><button type="button" id="impbtn">Aus Excel oder anderem Programm übernehmen</button></div>${state.impopen?impBox():""}${state.unitnew?`<section class="box"><form class="add" id="f-unitnew" style="border:0;padding:0"><label style="flex:0 1 120px">Hausnummer<input name="hnr" required value="${esc(houses()[0]||"")}"></label><label style="flex:2 1 200px">Lage<input name="label" required placeholder="z. B. 2. OG links"></label><label style="flex:1 1 160px">Etage<select name="floor"><option>Erdgeschoss</option><option>1. Obergeschoss</option><option>2. Obergeschoss</option><option>3. Obergeschoss</option><option>Dachgeschoss</option><option>Untergeschoss</option></select></label><label style="flex:0 1 110px">m²<input name="size" type="number" min="0" step="0.1"></label><label style="flex:0 1 110px">Zimmer<input name="rooms" type="number" min="0" step="0.5"></label><button class="primary" type="submit">Anlegen</button></form></section>`:""}
+  <div class="row"><button type="button" class="primary" id="unitnewbtn">+ Wohnung anlegen</button><button type="button" id="impbtn">Aus Excel oder anderem Programm übernehmen</button><button type="button" id="exportcsv">Exportieren</button></div>${state.impopen?impBox():""}${state.unitnew?`<section class="box"><form class="add" id="f-unitnew" style="border:0;padding:0"><label style="flex:0 1 120px">Hausnummer<input name="hnr" required value="${esc(houses()[0]||"")}"></label><label style="flex:2 1 200px">Lage<input name="label" required placeholder="z. B. 2. OG links"></label><label style="flex:1 1 160px">Etage<select name="floor"><option>Erdgeschoss</option><option>1. Obergeschoss</option><option>2. Obergeschoss</option><option>3. Obergeschoss</option><option>Dachgeschoss</option><option>Untergeschoss</option></select></label><label style="flex:0 1 110px">m²<input name="size" type="number" min="0" step="0.1"></label><label style="flex:0 1 110px">Zimmer<input name="rooms" type="number" min="0" step="0.5"></label><button class="primary" type="submit">Anlegen</button></form></section>`:""}
   <section class="box filterbox"><div class="fstep"><span class="fnum">1</span><span class="flabel">Hausnummer</span></div>
     <div class="seg tabs hnrs"><button type="button" data-uh="" aria-pressed="${!H}">Alle <small>${S.units.length}</small></button>${hs.map(h=>`<button type="button" data-uh="${esc(h)}" aria-pressed="${h===H}">${esc(h)} <small>${S.units.filter(u=>u.hnr===h).length}</small></button>`).join("")}</div>
     <div class="fstep"><span class="fnum">2</span><label class="flabel" for="uq">Name</label></div>
@@ -1080,7 +1080,7 @@ function fd(f){return Object.fromEntries(new FormData(f).entries())}
 function on(sel,ev,fn){document.querySelectorAll(sel).forEach(el=>el.addEventListener(ev,e=>fn(e,el)));}
 function setRole(v){ if(v==="landlord"||v==="owner"||v==="janitor"){S.role=v;} else {S.role="tenant";S.tenantView=v;} state.unit=null;state.mscan=null;save(); location.hash=""; render(); scrollTo(0,0); }
 function wire(){
-  wirePP();wireExtra();wireNK();wireFin();wireImp();wireSolar();wirePflicht();wireOp();wireMieter();wireTeam();
+  wirePP();wireExtra();wireNK();wireFin();wireImp();wireSolar();wirePflicht();wireOp();wireMieter();wireTeam();wireStart();
   on("[data-unit]","click",(e,b)=>{state.unit=b.dataset.unit;state.unitTab="akte";state.lf="";render();});
   on("#back","click",()=>{state.unit=null;render();});
   on("[data-utab]","click",(e,b)=>{state.unitTab=b.dataset.utab;render();});
@@ -1694,15 +1694,18 @@ function wireFin(){
 }
 
 /* ================= Umzug: Wohnungen und Mieter aus Excel oder anderem Programm übernehmen ================= */
-const IMP_COLS={hnr:[/^haus|hausnummer|^nr\.?$|objekt/],label:[/^wohnung|^lage|bezeichnung|einheit/],floor:[/etage|geschoss|stockwerk/],size:[/fl(ä|ae)che|m²|qm|m2/],rooms:[/zimmer|r(ä|ae)ume/],
-  name:[/^mieter|^name|vorname.*nachname|^nachname/],email:[/e-?mail/],phone:[/telefon|handy|mobil|tel\.?$/],from:[/einzug|mietbeginn|beginn|seit/],cold:[/kalt|grundmiete|nettomiete/],nk:[/nebenkosten|vorauszahlung|betriebskosten|^nk/],deposit:[/kaution/]};
+const IMP_COLS={hnr:[/^hausn|^haus$|^nr\.?$|hausnr|^geb(ä|ae)ude/],obj:[/^objekt/],label:[/^lage/,/^wohnung|bezeichnung|einheit|^whg|^me-?nr|nutzeinheit/],floor:[/etage|geschoss|stockwerk/],size:[/fl(ä|ae)che|m²|qm|m2|^wfl/],rooms:[/zimmer|r(ä|ae)ume/],
+  first:[/^vorname/],name:[/^mieter|^name|nachname|vertragspartner|^bewohner|^nutzer/],email:[/e-?mail/],phone:[/telefon|handy|mobil|tel\.?$/],from:[/einzug|mietbeginn|vertragsbeginn|beginn|seit|^ab$/],
+  cold:[/kalt|grundmiete|nettomiete|sollmiete|^miete$/],hk:[/heiz|^hk/],nk:[/nebenkosten|betriebskosten|^bk|^nk|vorauszahlung/],deposit:[/kaution|sicherheit/],street:[/stra(ß|ss)e|adresse|anschrift/]};
 const IMP_TEMPLATE="Hausnummer;Wohnung;Etage;Fläche m²;Zimmer;Mieter;E-Mail;Telefon;Einzug;Kaltmiete;Nebenkosten;Kaution\r\n12;EG links;Erdgeschoss;68;3;Familie Muster;muster@example.de;0170 1234567;01.04.2021;620;190;1860\r\n";
 function impParse(text){const rows=csvRows(text);if(rows.length<2)throw new Error("Mindestens eine Kopfzeile und eine Zeile mit Daten nötig.");
-  const h=rows[0];const idx=Object.fromEntries(Object.entries(IMP_COLS).map(([k,res])=>[k,colOf(h,res)]));
+  const h=rows[0];const idx={};const used=new Set();
+  for(const k of ["first","hk","email","phone","street","deposit","cold","hnr","obj","label","floor","size","rooms","name","from","nk"]){let c=-1;for(const r of IMP_COLS[k]){c=h.findIndex((x,n)=>!used.has(n)&&r.test(String(x).toLowerCase().trim()));if(c>=0)break;}idx[k]=c;if(c>=0)used.add(c);}
   if(idx.label<0&&idx.name<0)throw new Error("Keine Spalte „Wohnung“ oder „Mieter“ gefunden. Bitte die Vorlage nutzen.");
   const g=(r,k)=>idx[k]>=0?(r[idx[k]]||"").trim():"";
-  return {idx,rows:rows.slice(1).map((r,i)=>({hnr:g(r,"hnr")||houses()[0]||"1",label:g(r,"label")||`Wohnung ${i+1}`,floor:g(r,"floor"),size:parseAmt(g(r,"size"))||0,rooms:parseAmt(g(r,"rooms"))||0,
-    name:g(r,"name"),email:g(r,"email"),phone:g(r,"phone"),from:parseDate(g(r,"from")),cold:parseAmt(g(r,"cold"))||0,nk:parseAmt(g(r,"nk"))||0,deposit:parseAmt(g(r,"deposit"))||0})).filter(r=>r.label||r.name)};}
+  const hnrOf=r=>g(r,"hnr")||((g(r,"street").match(/(\d+\s*[a-zA-Z]?)\s*$/)||[])[1]||"").replace(/\s+/g,"")||g(r,"obj")||houses()[0]||"1";
+  return {idx,rows:rows.slice(1).map((r,i)=>({hnr:hnrOf(r),label:g(r,"label")||`Wohnung ${i+1}`,floor:g(r,"floor"),size:parseAmt(g(r,"size"))||0,rooms:parseAmt(g(r,"rooms"))||0,
+    name:[g(r,"first"),g(r,"name")].filter(Boolean).join(" "),email:g(r,"email"),phone:g(r,"phone"),from:parseDate(g(r,"from")),cold:parseAmt(g(r,"cold"))||0,nk:(parseAmt(g(r,"nk"))||0)+(parseAmt(g(r,"hk"))||0),deposit:parseAmt(g(r,"deposit"))||0})).filter(r=>r.label||r.name)};}
 function impApply(rows){let nu=0,nt=0;rows.forEach(r=>{const name=`Nr. ${r.hnr}, ${r.label}`;let u=S.units.find(x=>!x.pseudo&&x.hnr===r.hnr&&short(x).toLowerCase()===r.label.toLowerCase());
   if(!u){u={id:BE.uuid(),hnr:r.hnr,name,size:r.size,rooms:r.rooms,floor:r.floor,tenant:null,lease:null,meters:[],circuits:[],devices:[],docs:[],tenancies:[]};S.units.push(u);nu++;}
   else{if(r.size)u.size=r.size;if(r.rooms)u.rooms=r.rooms;if(r.floor)u.floor=r.floor;}
@@ -1710,9 +1713,9 @@ function impApply(rows){let nu=0,nt=0;rows.forEach(r=>{const name=`Nr. ${r.hnr},
     u.lease={cold:r.cold,nk:r.nk,deposit:r.deposit,start:r.from||today(),notice:"3 Monate",type:"Standard",next:"",nextText:""};u.tenancies=u.tenancies||[];u.tenancies.push({tenant:t.id,name:t.name,from:r.from||today(),to:""});nt++;}});
   return {nu,nt};}
 function impBox(){const P=state.imp;return `<section class="box"><h3>Aus Excel oder einem anderen Programm übernehmen</h3>
-  <p class="small muted" style="margin:0">In Excel die Tabelle markieren, kopieren und unten einfügen. Oder eine CSV-Datei wählen, die dein bisheriges Programm (zum Beispiel immocloud, objego, Haufe) exportiert. Hauswerk erkennt die Spalten selbst.</p>
+  <p class="small muted" style="margin:0">In Excel die Tabelle markieren, kopieren und unten einfügen. Oder die Excel- oder CSV-Liste wählen, die dein bisheriges Programm ausgibt (Mieterliste, Sollstellung, Objektliste). Hauswerk erkennt die Spalten selbst, auch Vorname und Nachname getrennt, Straße mit Hausnummer und Heizkosten extra.</p>
   <textarea id="imptext" rows="5" placeholder="Hier einfügen: Hausnummer, Wohnung, Fläche, Mieter, E-Mail, Einzug, Kaltmiete, Nebenkosten …" style="width:100%">${esc(state.imptext||"")}</textarea>
-  <div class="row"><button type="button" class="primary" id="impcheck">Prüfen</button><label class="btn" style="cursor:pointer">CSV-Datei wählen<input type="file" id="impfile" accept=".csv,.txt,text/csv" hidden></label><button type="button" class="mini" id="imptpl">Vorlage herunterladen</button></div>
+  <div class="row"><button type="button" class="primary" id="impcheck">Prüfen</button><label class="btn" style="cursor:pointer">Excel- oder CSV-Datei wählen<input type="file" id="impfile" accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label><button type="button" class="mini" id="imptpl">Vorlage herunterladen</button></div>
   ${P?.err?`<div class="callout warnc" role="alert">${esc(P.err)}</div>`:""}
   ${P?.rows?`<div class="ftbl"><table class="keep"><thead><tr><th>Haus</th><th>Wohnung</th><th class="num">m²</th><th>Mieter</th><th>Einzug</th><th class="num">Kalt</th><th class="num">NK</th></tr></thead><tbody>${P.rows.slice(0,200).map(r=>`<tr><td>${esc(r.hnr)}</td><td>${esc(r.label)}</td><td class="num">${num(r.size,1)}</td><td>${esc(r.name||"leer")}</td><td>${r.from?fmtD(r.from):"–"}</td><td class="num">${r.cold?eur(r.cold):"–"}</td><td class="num">${r.nk?eur(r.nk):"–"}</td></tr>`).join("")}</tbody></table></div>
     <div class="row"><button type="button" class="primary" id="impgo">${P.rows.length} Zeilen übernehmen</button><button type="button" id="impcancel">Abbrechen</button></div>`:""}</section>`;}
@@ -1721,7 +1724,7 @@ function wireImp(){
   on("#impbtn","click",()=>{state.impopen=!state.impopen;state.imp=null;render();});
   const check=t=>{state.imptext=t;try{state.imp=impParse(t);}catch(err){state.imp={err:err.message};}render();};
   on("#impcheck","click",()=>check($("#imptext").value));
-  on("#impfile","change",async(e,i)=>{const f=i.files[0];if(f)check(await readTextFile(f));});
+  on("#impfile","change",async(e,i)=>{const f=i.files[0];if(!f)return;try{check(/\.xlsx$/i.test(f.name)?await xlsxToText(f):await readTextFile(f));}catch(err){state.imp={err:"Die Datei ließ sich nicht lesen: "+err.message};render();}});
   on("#imptpl","click",()=>download("Hauswerk-Vorlage-Wohnungen.csv","﻿"+IMP_TEMPLATE,"text/csv;charset=utf-8"));
   on("#impcancel","click",()=>{state.imp=null;state.impopen=false;render();});
   on("#impgo","click",async()=>{const newU=state.imp.rows.filter(r=>!S.units.some(x=>!x.pseudo&&x.hnr===r.hnr&&short(x).toLowerCase()===r.label.toLowerCase())).length;if(!(await canAddUnits(newU)))return;let r;change(()=>{r=impApply(state.imp.rows);state.imp=null;state.imptext="";state.impopen=false;});toast(`${r.nu} Wohnungen und ${r.nt} Mieter übernommen. Einladungscodes erzeugst du bei der jeweiligen Wohnung.`);});
@@ -1964,7 +1967,7 @@ function teamSummary(){const ms=teamMembers();const adm=ms.filter(m=>m.role!=="j
     <button type="button" class="srow" data-open="v-tenants|__team"><span class="dot p-ok"></span><span class="sm"><b>Verwaltung</b><span>${adm.length?esc(adm.map(m=>m.self?"Du":m.name||"ohne Namen").join(", ")):"Du"} · darf alles</span></span><span></span><span class="go">›</span></button>
     ${hasMod("hausmeister")?`<button type="button" class="srow" data-open="v-tenants|__team"><span class="dot ${jan?"p-ok":"p-warn"}"></span><span class="sm"><b>Hausmeister</b><span>${jan?`${esc(jan)} · ${jOpen} offene Aufgabe${jOpen===1?"":"n"}`:"Noch keiner. Jetzt einladen"}</span></span><span></span><span class="go">›</span></button>`:""}
     <div class="srow" style="cursor:default"><span class="dot ${notIn?"p-warn":"p-ok"}"></span><span class="sm"><b>Mieter</b><span>${act.length} aktiv${notIn?` · ${notIn} noch nicht in der App`:" · alle in der App"}</span></span><span></span><span></span></div></div>
-    <div class="row"><button type="button" class="primary" data-open="v-tenants|__new">+ Mieter</button><button type="button" data-open="v-tenants|__team">+ Team einladen</button><button type="button" data-tasknew="">Aufgabe vergeben</button></div></section>`;}
+    <div class="row"><button type="button" class="primary" data-open="v-tenants|__new">+ Mieter</button><button type="button" data-open="v-tenants|__team">+ Team einladen</button><button type="button" data-tasknew="">Aufgabe vergeben</button>${notIn?`<button type="button" id="letters-all">${notIn} Einladungsbriefe</button>`:""}</div></section>`;}
 function teamView(){const ms=teamMembers();const jan=S.janitor||{};const jOpen=(S.assign||[]).filter(a=>a.to==="janitor"&&a.status==="offen");const code=state.teamCode;
   return `${backBar("Alle Personen")}<h2>Team</h2>
   <section class="box"><h3>Jemanden einladen</h3><form class="add" id="f-teaminv" style="border:0;padding:0">
@@ -1988,6 +1991,58 @@ function wireTeam(){
   on("[data-rmask]","click",(e,b)=>{state.rmAsk=b.dataset.rmask||null;render();});
   on("[data-tasknew]","click",(e,b)=>{state.vt="neu";state.taskFor=b.dataset.tasknew||"";state.only=null;state.rep=null;if(location.hash==="#v-tasks")render();else location.hash="v-tasks";});
 }
+
+/* ================= Sofort startklar: Einstieg für Verwaltungen, Einladungsbriefe, Export ================= */
+const startHidden=()=>localStorage.getItem("hw.starthide."+(BE.info().pid||"demo"))==="1";
+function startSteps(){const units=S.units.filter(u=>!u.pseudo);const act=S.tenants.filter(t=>t.active);const open=act.filter(t=>!t.linked);
+  return [
+    {done:units.length>1||act.length>0,t:"Wohnungen und Mieter übernehmen",d:"Liste aus Excel oder deinem bisherigen Programm einfügen. Hauswerk erkennt die Spalten selbst.",btn:`<button type="button" class="primary" id="st-imp">Liste einfügen</button>`},
+    {done:act.length>0&&!open.length,t:"Mieter einladen",d:act.length?`${open.length} von ${act.length} Mietern sind noch nicht in der App. Ein Brief pro Mieter mit Code, zum Ausdrucken oder als PDF.`:"Sobald Mieter da sind, druckst du hier alle Einladungen auf einmal.",btn:open.length?`<button type="button" class="primary" id="st-letters">${open.length} Einladungsbriefe erstellen</button>`:""},
+    ...(hasMod("hausmeister")?[{done:!!S.janitor?.name,t:"Hausmeister einladen",d:"Er bekommt einen Code und sieht nur Aufgaben, Schäden und das Haus.",btn:`<button type="button" data-open="v-tenants|__team">Hausmeister einladen</button>`}]:[])];}
+function startBox(){if(startHidden())return "";const st=startSteps();const n=st.filter(x=>x.done).length;if(n===st.length)return "";
+  return `<section class="box"><div class="row spread"><h3>Startklar in 10 Minuten</h3><span class="pill ${n?"p-ok":"p-mute"}">${n} von ${st.length}</span></div>
+    <p class="small muted" style="margin:0">Nichts muss umgebaut werden: Hauswerk läuft im Browser und am Handy, ohne Installation. Dein bisheriges Programm kannst du parallel weiter nutzen.</p>
+    <ol class="startsteps">${st.map(x=>`<li class="${x.done?"done":""}"><span class="sn">${x.done?"✓":""}</span><div><b>${esc(x.t)}</b><p class="small muted" style="margin:2px 0 6px">${x.d}</p>${x.done?"":x.btn}</div></li>`).join("")}</ol>
+    <div class="row"><button type="button" class="ghost mini" id="st-hide">Ausblenden</button></div></section>`;}
+function inviteLetters(list){const url=appUrl();
+  return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Einladungen Hauswerk</title><style>body{font:15px/1.6 -apple-system,Segoe UI,sans-serif;margin:0;color:#111}.pg{max-width:680px;margin:0 auto;padding:40px 28px;page-break-after:always}.code{font:700 28px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.06em;border:2px solid #111;border-radius:10px;padding:14px 18px;display:inline-block;margin:8px 0}ol{padding-left:1.3em}.np{text-align:center;padding:16px}@media print{.np{display:none}}</style></head><body>
+  <div class="np"><button onclick="print()" style="font:600 16px sans-serif;padding:10px 18px">Drucken oder als PDF speichern</button></div>
+  ${list.map(t=>{const u=unitById(t.unit);return `<div class="pg"><p>${esc(S.house.name||"")}<br>${esc(street())}, ${esc(S.house.city||"")}</p><p>${esc(t.name)}<br>${esc(street())} ${esc(u?.hnr||"")}, ${esc(short(u))}</p>
+    <h1 style="font-size:22px">Ihre Hausverwaltung jetzt in der App</h1>
+    <p>Schäden melden, Zählerstände eintragen, Nachrichten schreiben und Unterlagen zu Ihrer Wohnung ansehen: Das geht ab sofort mit Hauswerk, am Handy oder am Computer. Für Sie ist es kostenlos.</p>
+    <p>Ihr persönlicher Code:</p><div class="code">${esc(t.code)}</div>
+    <ol><li>Öffnen Sie <b>${esc(url)}</b></li><li>Tippen Sie auf „Mieter“ und geben Sie den Code ein.</li><li>Fertig. Sie sehen nur Ihre eigene Wohnung.</li></ol>
+    <p class="small" style="font-size:13px;color:#555">Bitte geben Sie den Code nicht weiter. Ihre Daten liegen auf Servern in Deutschland (Frankfurt).</p><p>${fmtD(today())}</p></div>`;}).join("")}</body></html>`;}
+function exportCsv(){const q=v=>{const s=String(v??"");return /[;"\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s;};const de=n=>n?String(n).replace(".",","):"";
+  const rows=sortUnits(S.units.filter(u=>!u.pseudo)).map(u=>{const t=tenantOf(u);const tc=t&&(u.tenancies||[]).find(x=>x.tenant===t.id);const l=t?u.lease:null;
+    return [u.hnr,short(u),u.floor,de(u.size),de(u.rooms),t?.name||"",t?.email||"",t?.phone||"",tc?.from?fmtD(tc.from):"",de(l?.cold),de(l?.nk),de(l?.deposit)].map(q).join(";");});
+  return "﻿"+IMP_TEMPLATE.split("\r\n")[0]+"\r\n"+rows.join("\r\n")+"\r\n";}
+function wireStart(){
+  on("#st-imp","click",()=>{state.impopen=true;state.unit=null;location.hash="v-units";});
+  on("#st-letters","click",()=>openHtml(inviteLetters(S.tenants.filter(t=>t.active&&!t.linked))));
+  on("#st-hide","click",()=>{localStorage.setItem("hw.starthide."+(BE.info().pid||"demo"),"1");render();});
+  on("#exportcsv","click",()=>download(`Hauswerk-Wohnungen-und-Mieter-${today()}.csv`,exportCsv(),"text/csv;charset=utf-8"));
+  on("#letters-all","click",()=>{const l=S.tenants.filter(t=>t.active&&!t.linked);if(!l.length){toast("Alle Mieter sind schon in der App.");return;}openHtml(inviteLetters(l));});
+}
+
+/* Excel (.xlsx) ohne Zusatzbibliothek lesen: ZIP entpacken, erstes Blatt als Tabulator-Text */
+async function unzipEntries(buf){const v=new DataView(buf);let e=buf.byteLength-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error("keine Excel-Datei");
+  const n=v.getUint16(e+10,true);let o=v.getUint32(e+16,true);const out={};
+  for(let k=0;k<n;k++){const meth=v.getUint16(o+10,true),csz=v.getUint32(o+20,true),nl=v.getUint16(o+28,true),xl=v.getUint16(o+30,true),cl=v.getUint16(o+32,true),lo=v.getUint32(o+42,true);
+    const name=new TextDecoder().decode(new Uint8Array(buf,o+46,nl));out[name]={meth,csz,lo};o+=46+nl+xl+cl;}
+  const read=async name=>{const f=out[name];if(!f)return null;const ln=v.getUint16(f.lo+26,true),lx=v.getUint16(f.lo+28,true);const data=new Uint8Array(buf,f.lo+30+ln+lx,f.csz);
+    if(f.meth===0)return new TextDecoder().decode(data);const ds=new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));return await new Response(ds).text();};
+  return {names:Object.keys(out),read};}
+async function xlsxToText(file){const z=await unzipEntries(await file.arrayBuffer());const P=new DOMParser();
+  const ssx=await z.read("xl/sharedStrings.xml");const ss=ssx?[...P.parseFromString(ssx,"application/xml").getElementsByTagName("si")].map(si=>[...si.getElementsByTagName("t")].map(t=>t.textContent).join("")):[];
+  const sheet=z.names.filter(n=>/^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)))[0];if(!sheet)throw new Error("kein Tabellenblatt gefunden");
+  const doc=P.parseFromString(await z.read(sheet),"application/xml");const colN=ref=>{let c=0;for(const ch of ref.replace(/\d+/g,""))c=c*26+ch.charCodeAt(0)-64;return c-1;};
+  const xlDate=n=>{const d=new Date(Date.UTC(1899,11,30)+n*864e5);return d.toISOString().slice(0,10);};
+  const rows=[...doc.getElementsByTagName("row")].map(r=>{const out=[];for(const c of r.getElementsByTagName("c")){const t=c.getAttribute("t"),s=c.getAttribute("s");const vEl=c.getElementsByTagName("v")[0];let val=vEl?vEl.textContent:"";
+    if(t==="s")val=ss[Number(val)]??"";else if(t==="inlineStr")val=[...c.getElementsByTagName("t")].map(x=>x.textContent).join("");else if(t!=="str"&&t!=="b"&&val!==""){const num=Number(val);val=String(num).replace(".",",");c._n=num;}
+    out[colN(c.getAttribute("r")||"A")]=val;}return out;});
+  const head=(rows[0]||[]).map(x=>String(x||"").toLowerCase());const dateCols=new Set(head.map((h,i)=>/einzug|beginn|seit|datum|^ab$/.test(h)?i:-1).filter(i=>i>=0));
+  return rows.filter(r=>r.some(x=>String(x??"").trim())).map((r,ri)=>Array.from({length:Math.max(r.length,head.length)},(_,i)=>{let v=r[i]??"";if(ri>0&&dateCols.has(i)&&/^\d{4,5}(,\d+)?$/.test(v))v=xlDate(Number(v.replace(",",".")));return String(v).replace(/[\t\r\n]+/g," ");}).join("\t")).join("\n");}
 
 S=blank();
 boot();

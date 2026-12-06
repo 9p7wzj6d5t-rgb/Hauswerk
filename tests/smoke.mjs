@@ -157,5 +157,40 @@ for (const d of demos) {
   console.log("Aufgabe vergeben, vorausgewählt:", sel); if (sel !== "__janitor") errs.push("Aufgabe: Hausmeister nicht vorausgewählt");
 }
 
+// Startklar: Schritte, Einladungsbriefe, Export und Wieder-Import ohne Doppelte
+{
+  await p.evaluate(() => { localStorage.clear(); }); await p.goto(url); await p.waitForTimeout(400);
+  await p.$eval('[data-ademo="landlord"]', (e) => e.click()); await p.waitForTimeout(300);
+  await p.evaluate(() => (location.hash = "#v-start")); await p.waitForTimeout(150);
+  const sv = await p.$eval("#view", (v) => v.innerText); console.log("STARTKLAR:", (sv.match(/Startklar.{0,30}/s) || ["fehlt"])[0].replace(/\s+/g, " "));
+  if (!/Startklar in 10 Minuten/.test(sv)) errs.push("Startklar-Box fehlt");
+  const pop = p.waitForEvent("popup"); await p.click("#st-letters"); const w = await pop; await w.waitForLoadState();
+  const n = await w.$$eval(".pg", (x) => x.length); const c = await w.$eval(".code", (e) => e.textContent).catch(() => ""); console.log("BRIEFE:", n, "erster Code", c); if (!n || !c) errs.push("Einladungsbriefe leer"); await w.close();
+  await p.evaluate(() => (location.hash = "#v-units")); await p.waitForTimeout(150);
+  const dl = p.waitForEvent("download"); await p.click("#exportcsv"); const d = await dl; const path = await d.path();
+  const csv = (await import("node:fs")).readFileSync(path, "utf8"); const lines = csv.trim().split(/\r?\n/); console.log("EXPORT:", lines.length - 1, "Zeilen |", lines[1]);
+  const before = await p.$$eval(".ucard", (x) => x.length);
+  await p.click("#impbtn"); await p.waitForTimeout(100); await p.fill("#imptext", csv.replace(/^﻿/, "")); await p.click("#impcheck"); await p.waitForTimeout(200);
+  const ok = await p.$("#impgo"); if (ok) { await ok.click(); await p.waitForTimeout(200); }
+  await p.evaluate(() => (location.hash = "#v-units")); await p.waitForTimeout(150);
+  const after = await p.$$eval(".ucard", (x) => x.length); console.log("WIEDER-IMPORT Wohnungen:", before, "->", after, ok ? "" : "(kein Übernehmen-Knopf gefunden)");
+  if (after !== before) errs.push("Wieder-Import erzeugt doppelte Wohnungen");
+}
+
+
+// Excel-Export einer Verwaltung (.xlsx) direkt übernehmen
+{
+  await p.evaluate(() => (location.hash = "#v-units")); await p.waitForTimeout(150);
+  const before = await p.$$eval(".ucard", (x) => x.length);
+  await p.click("#impbtn"); await p.waitForTimeout(100);
+  await p.setInputFiles("#impfile", new URL("./daten/verwaltung-export.xlsx", import.meta.url).pathname); await p.waitForTimeout(400);
+  const prev = await p.$eval("#view .ftbl tbody", (t) => [...t.rows].map((r) => r.innerText.replace(/\s+/g, " ")).join(" | ")).catch(() => "keine Vorschau");
+  console.log("XLSX:", prev);
+  if (!/14 EG links 64,5 Anna Berger 01\.04\.2021 610,00 € 210,00 €/.test(prev)) errs.push("Excel-Import: Spalten falsch erkannt");
+  await p.click("#impgo"); await p.waitForTimeout(250);
+  await p.evaluate(() => (location.hash = "#v-units")); await p.waitForTimeout(150);
+  const after = await p.$$eval(".ucard", (x) => x.length); console.log("XLSX Wohnungen:", before, "->", after); if (after !== before + 3) errs.push("Excel-Import: Wohnungen nicht angelegt");
+}
+
 console.log("ERRORS:", errs.length ? errs.join("\n") : "none");
 await b.close();

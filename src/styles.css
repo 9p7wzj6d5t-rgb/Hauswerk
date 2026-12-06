@@ -502,3 +502,9 @@ details summary{cursor:pointer;color:var(--accent);min-height:32px}
 .srowd>summary.srow{display:grid}
 .srowd[open] .go{transform:rotate(90deg)}
 .srow[aria-pressed="true"]{background:var(--soft)}
+/* Startklar-Schritte */
+.startsteps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.startsteps li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;align-items:start}
+.startsteps .sn{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-weight:700;color:#fff}
+.startsteps li.done .sn{background:var(--ok,#1a7f37);border-color:var(--ok,#1a7f37)}
+.startsteps li.done b{color:var(--muted);text-decoration:line-through}
