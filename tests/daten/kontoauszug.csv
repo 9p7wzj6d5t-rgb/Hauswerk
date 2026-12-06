@@ -1,0 +1,9 @@
+Buchungstag;Valuta;Auftraggeber/Begünstigter;Verwendungszweck;IBAN;Betrag;Währung
+03.01.2025;03.01.2025;Schmidt, Peter;Miete Januar EG links;DE11500105170000000001;780,00;EUR
+03.02.2025;03.02.2025;Schmidt, Peter;Miete Februar;DE11500105170000000001;780,00;EUR
+05.01.2025;05.01.2025;Yilmaz;Miete;DE22500105170000000002;720,00;EUR
+15.02.2025;15.02.2025;Stadtkasse Musterstadt;Grundsteuer 2025 1. Rate;DE33;-312,50;EUR
+20.03.2025;20.03.2025;Sanitär Becker GmbH;Rechnung 4711 Reparatur Bad;DE44;-480,00;EUR
+30.03.2025;30.03.2025;Sparkasse;Darlehen Zinsen Q1;DE55;-650,00;EUR
+30.03.2025;30.03.2025;Sparkasse;Darlehen Tilgung Q1;DE55;-900,00;EUR
+01.04.2025;01.04.2025;Unbekannt GmbH;Gutschrift;DE66;50,00;EUR

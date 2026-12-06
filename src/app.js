@@ -262,6 +262,7 @@ async function shrink(file,max=1800){try{const bmp=await createImageBitmap(file)
 
 /* ---------------- navigation ---------------- */
 const ICONS={
+  bank:'<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
   euro:'<path d="M17 5.5A7 7 0 1 0 17 18.5"/><path d="M4 10h9M4 14h9"/>',
   home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   units:'<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M8 7h3M13 7h3M8 11h3M13 11h3M8 15h3M13 15h3"/>',
@@ -284,7 +285,7 @@ const ICONS={
   more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'};
 const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
 const NAV={
-  landlord:[["v-start","Übersicht","home"],["v-units","Wohnungen","units"],["v-tenants","Mieter","people"],["v-msg","Nachrichten","chat"],["v-dmg","Schäden","damage"],["v-tasks","Aufgaben","check"],["v-clean","Reinigung","clean"],["v-waste","Müll","waste"],["v-sos","Notdienste","sos"],["v-meter","Zähler","meter"],["v-nk","Nebenkosten","euro"],["v-craft","Handwerker","craft"],["v-set","Einstellungen","gear"]],
+  landlord:[["v-start","Übersicht","home"],["v-units","Wohnungen","units"],["v-tenants","Mieter","people"],["v-msg","Nachrichten","chat"],["v-dmg","Schäden","damage"],["v-tasks","Aufgaben","check"],["v-clean","Reinigung","clean"],["v-waste","Müll","waste"],["v-sos","Notdienste","sos"],["v-meter","Zähler","meter"],["v-nk","Nebenkosten","euro"],["v-fin","Finanzen","bank"],["v-craft","Handwerker","craft"],["v-set","Einstellungen","gear"]],
   owner:[["o-start","Übersicht","home"],["o-strom","Stromkreise","bolt"],["o-plans","Pläne","map"],["o-tasks","Wartung","bell"],["o-meter","Zähler","meter"],["o-docs","Verträge","shield"],["o-waste","Müll","waste"],["o-sos","Notdienste","sos"],["o-craft","Handwerker","craft"],["o-set","Einstellungen","gear"]],
   janitor:[["h-start","Übersicht","home"],["h-tasks","Offene Aufgaben","check"],["h-report","Berichte","units"],["h-house","Hausinfos","house"],["h-set","Einstellungen","gear"]],
   tenant:[["t-start","Start","home"],["t-tasks","Aufgaben","check"],["t-flat","Meine Wohnung","flat"],["t-dmg","Meldungen","damage"],["t-meter","Zähler","meter"],["t-msg","Nachrichten","chat"],["t-house","Haus","house"],["t-set","Einstellungen","gear"]]};
@@ -320,7 +321,7 @@ V["v-units"]=()=>{
   const hs=houses();const H=state.uh&&hs.includes(state.uh)?state.uh:"";const q=(state.uq||"").toLowerCase();
   const shown=sortUnits(S.units.filter(u=>!H||u.hnr===H));
   return `<div><div class="eyebrow">${esc(S.house.name)}, ${esc(S.house.city)}</div><h2>Wohnungen</h2></div>
-  <div class="row"><button type="button" class="primary" id="unitnewbtn">+ Wohnung anlegen</button></div>${state.unitnew?`<section class="box"><form class="add" id="f-unitnew" style="border:0;padding:0"><label style="flex:0 1 120px">Hausnummer<input name="hnr" required value="${esc(houses()[0]||"")}"></label><label style="flex:2 1 200px">Lage<input name="label" required placeholder="z. B. 2. OG links"></label><label style="flex:1 1 160px">Etage<select name="floor"><option>Erdgeschoss</option><option>1. Obergeschoss</option><option>2. Obergeschoss</option><option>3. Obergeschoss</option><option>Dachgeschoss</option><option>Untergeschoss</option></select></label><label style="flex:0 1 110px">m²<input name="size" type="number" min="0" step="0.1"></label><label style="flex:0 1 110px">Zimmer<input name="rooms" type="number" min="0" step="0.5"></label><button class="primary" type="submit">Anlegen</button></form></section>`:""}
+  <div class="row"><button type="button" class="primary" id="unitnewbtn">+ Wohnung anlegen</button><button type="button" id="impbtn">Aus Excel oder anderem Programm übernehmen</button></div>${state.impopen?impBox():""}${state.unitnew?`<section class="box"><form class="add" id="f-unitnew" style="border:0;padding:0"><label style="flex:0 1 120px">Hausnummer<input name="hnr" required value="${esc(houses()[0]||"")}"></label><label style="flex:2 1 200px">Lage<input name="label" required placeholder="z. B. 2. OG links"></label><label style="flex:1 1 160px">Etage<select name="floor"><option>Erdgeschoss</option><option>1. Obergeschoss</option><option>2. Obergeschoss</option><option>3. Obergeschoss</option><option>Dachgeschoss</option><option>Untergeschoss</option></select></label><label style="flex:0 1 110px">m²<input name="size" type="number" min="0" step="0.1"></label><label style="flex:0 1 110px">Zimmer<input name="rooms" type="number" min="0" step="0.5"></label><button class="primary" type="submit">Anlegen</button></form></section>`:""}
   <section class="box filterbox"><div class="fstep"><span class="fnum">1</span><span class="flabel">Hausnummer</span></div>
     <div class="seg tabs hnrs"><button type="button" data-uh="" aria-pressed="${!H}">Alle <small>${S.units.length}</small></button>${hs.map(h=>`<button type="button" data-uh="${esc(h)}" aria-pressed="${h===H}">${esc(h)} <small>${S.units.filter(u=>u.hnr===h).length}</small></button>`).join("")}</div>
     <div class="fstep"><span class="fnum">2</span><label class="flabel" for="uq">Name</label></div>
@@ -1064,7 +1065,7 @@ function fd(f){return Object.fromEntries(new FormData(f).entries())}
 function on(sel,ev,fn){document.querySelectorAll(sel).forEach(el=>el.addEventListener(ev,e=>fn(e,el)));}
 function setRole(v){ if(v==="landlord"||v==="owner"||v==="janitor"){S.role=v;} else {S.role="tenant";S.tenantView=v;} state.unit=null;state.mscan=null;save(); location.hash=""; render(); scrollTo(0,0); }
 function wire(){
-  wirePP();wireExtra();wireNK();
+  wirePP();wireExtra();wireNK();wireFin();wireImp();
   on("[data-unit]","click",(e,b)=>{state.unit=b.dataset.unit;state.unitTab="akte";state.lf="";render();});
   on("#back","click",()=>{state.unit=null;render();});
   on("[data-utab]","click",(e,b)=>{state.unitTab=b.dataset.utab;render();});
@@ -1513,6 +1514,196 @@ function wireNK(){
   on("[data-nksend]","click",(e,b)=>{const {r,html,PP}=letter(Number(b.dataset.nksend));const data="data:text/html;base64,"+btoa(unescape(encodeURIComponent(html)));
     change(()=>{r.u.docs.push({id:BE.uuid(),t:`Betriebskostenabrechnung ${PP.from.slice(0,4)}`,d:today(),scope:"tenancy",file:data});S.messages.push({id:BE.uuid(),unit:r.u.id,from:"landlord",text:`Ihre Betriebskostenabrechnung ${PP.from.slice(0,4)} liegt unter „Meine Wohnung“ bereit. Ergebnis: ${r.diff>=0?"Guthaben":"Nachzahlung"} ${eur(Math.abs(r.diff))}.`,at:Date.now(),unreadT:true});PP.sent[r.tenantId]=today();});
     toast(`Abrechnung an ${r.name} gesendet.`);});
+}
+
+/* ================= Finanzen: Kontoauszüge, Mietkonto, Steuer (Anlage V), DATEV ================= */
+// Steuerposten der Anlage V. Zeilen laut Formular 2025; für andere Jahre weist die App auf den Abgleich hin.
+const TAX={
+  inc_rent:{l:"Mieteinnahmen für Wohnungen (ohne Umlagen)",z:"15",in:true},
+  inc_uml:{l:"Umlagen, verrechnet mit Erstattungen (Nebenkosten)",z:"20",in:true},
+  inc_prev:{l:"Vereinnahmte Mieten für frühere Jahre, verrechnete Kaution",z:"25",in:true},
+  inc_other:{l:"Einnahmen aus Garagen, Stellplätzen, Werbeflächen",z:"26",in:true},
+  wk_afa:{l:"Absetzung für Abnutzung (AfA) für das Gebäude",z:"33"},
+  wk_int:{l:"Schuldzinsen",z:"46"},
+  wk_loan:{l:"Geldbeschaffungskosten",z:"49"},
+  wk_rep:{l:"Erhaltungsaufwendungen, sofort abziehbar",z:"55"},
+  wk_uml:{l:"Grundsteuer, Betriebskosten, Versicherungen: umgelegt",z:"73"},
+  wk_own:{l:"Grundsteuer, Betriebskosten, Verwaltung, Kontoführung: nicht umgelegt",z:"76"},
+  wk_other:{l:"Sonstige Werbungskosten (Steuerberatung, Fahrten, Porto)",z:"80"},
+  none:{l:"Nicht steuerlich (Kaution, Tilgung, privat)",z:""}};
+const TAX_FORM_YEAR="2025";
+const FIN_COST_KINDS=[...NK_KINDS,"Reparatur, Instandhaltung","Schuldzinsen","Tilgung","Verwaltung","Kontoführung","Steuerberatung","Fahrtkosten","Kaution","Sonstiges"];
+const FIN_RULES=[[/grundsteuer|stadtkasse|gemeindekasse|steueramt/,"Grundsteuer"],[/abwasser|wasserversorg|wasserzweck|wasserwerk/,"Wasser und Abwasser"],[/fernw(ä|ae)rme|heiz(ö|oe)l|erdgas|gasversorg|heizung/,"Heizung"],[/aufzug|fahrstuhl|lift/,"Aufzug"],[/stra(ß|ss)enreinigung/,"Straßenreinigung"],[/abfall|m(ü|ue)ll|entsorgung/,"Müllabfuhr"],[/geb(ä|ae)udereinigung|treppenhausreinigung|reinigungsdienst/,"Gebäudereinigung"],[/garten/,"Gartenpflege"],[/allgemeinstrom|hausstrom|strom/,"Allgemeinstrom (Beleuchtung)"],[/schornstein|kaminkehrer|bezirksschornstein/,"Schornsteinfeger"],[/geb(ä|ae)udeversicherung|wohngeb(ä|ae)ude/,"Gebäudeversicherung"],[/haftpflicht/,"Haftpflichtversicherung"],[/hausmeister|hauswart/,"Hauswart"],[/kabel|vodafone kabel|antenne|tv/,"Kabel/Antenne"],[/rauchmelder|rauchwarn/,"Wartung Rauchmelder"],[/zins/,"Schuldzinsen"],[/tilgung/,"Tilgung"],[/hausverwaltung|weg-verwalt|verwalterverg/,"Verwaltung"],[/kontof(ü|ue)hrung|entgelt|geb(ü|ue)hren konto/,"Kontoführung"],[/steuerberat/,"Steuerberatung"],[/handwerk|reparatur|sanit(ä|ae)r|elektro|maler|dachdecker|installat|instandhalt/,"Reparatur, Instandhaltung"]];
+function taxOfKind(k){if(NK_KINDS.includes(k))return "wk_uml";return {"Reparatur, Instandhaltung":"wk_rep","Schuldzinsen":"wk_int","Tilgung":"none","Verwaltung":"wk_own","Kontoführung":"wk_own","Steuerberatung":"wk_other","Fahrtkosten":"wk_other","Kaution":"none"}[k]||"wk_other";}
+function finState(){S.fin=S.fin||{tx:[],rules:{},cfg:{skr:"03",berater:"",mandant:"",afa:{}}};S.fin.cfg=S.fin.cfg||{skr:"03",afa:{}};S.fin.cfg.afa=S.fin.cfg.afa||{};S.fin.rules=S.fin.rules||{};return S.fin;}
+const finYear=()=>state.fy||String(new Date().getFullYear());
+const parseAmt=s=>{s=String(s??"").trim().replace(/\s|€|EUR/g,"");if(!s)return NaN;let neg=/^-|-$/.test(s)||/^\(.*\)$/.test(s);s=s.replace(/[-()+]/g,"");
+  if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,"").replace(",",".");else s=s.replace(/,/g,"");const v=Number(s);return neg?-v:v;};
+const parseDate=s=>{s=String(s||"").trim();let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return `${m[1]}-${m[2]}-${m[3]}`;m=s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/);if(m){const y=m[3].length===2?"20"+m[3]:m[3];return `${y}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;}return "";};
+function csvRows(text){const first=text.split(/\r?\n/).find(l=>l.trim())||"";const del=first.includes("\t")?"\t":(first.split(";").length>=first.split(",").length?";":",");
+  const rows=[];let row=[],cur="",q=false;for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){cur+='"';i++;}else q=false;}else cur+=c;}
+    else if(c==='"')q=true;else if(c===del){row.push(cur);cur="";}else if(c==="\n"||c==="\r"){if(c==="\r"&&text[i+1]==="\n")i++;row.push(cur);cur="";if(row.some(x=>x.trim()))rows.push(row.map(x=>x.trim()));row=[];}else cur+=c;}
+  row.push(cur);if(row.some(x=>x.trim()))rows.push(row.map(x=>x.trim()));return rows;}
+const colOf=(head,res)=>head.findIndex(h=>res.some(r=>r.test(h.toLowerCase())));
+// Kontoauszug lesen: CAMT.053 (XML) oder CSV der Bank
+function parseStatement(text){
+  if(/<Document[\s>]/.test(text)&&/BkToCstmrStmt|BkToCstmrAcctRpt/.test(text)){const x=new DOMParser().parseFromString(text,"application/xml");const out=[];
+    const t=(el,sel)=>{for(const s of sel.split(",")){const n=el.querySelector(s.trim());if(n&&n.textContent.trim())return n.textContent.trim();}return "";};
+    x.querySelectorAll("Ntry").forEach(n=>{const amt=Number(t(n,"Amt"))*(t(n,"CdtDbtInd")==="DBIT"?-1:1);const cred=amt>0;
+      const name=cred?t(n,"RltdPties Dbtr Nm, RltdPties Dbtr Pty Nm, RltdPties UltmtDbtr Nm"):t(n,"RltdPties Cdtr Nm, RltdPties Cdtr Pty Nm, RltdPties UltmtCdtr Nm");
+      const iban=cred?t(n,"RltdPties DbtrAcct IBAN"):t(n,"RltdPties CdtrAcct IBAN");
+      out.push({d:parseDate(t(n,"BookgDt Dt, BookgDt DtTm, ValDt Dt")),amt,name,iban,text:[...n.querySelectorAll("RmtInf Ustrd")].map(u=>u.textContent.trim()).join(" ")||t(n,"AddtlNtryInf")});});
+    return out.filter(r=>r.d&&!isNaN(r.amt));}
+  const rows=csvRows(text);let hi=rows.findIndex(r=>colOf(r,[/buchung|datum|date/])>=0&&colOf(r,[/betrag|umsatz|amount/])>=0);if(hi<0)throw new Error("Spalten für Datum und Betrag nicht gefunden.");
+  const h=rows[hi];const cD=colOf(h,[/^buchungstag|^buchungsdatum|^datum|^date|buchung/]);let cA=colOf(h,[/^betrag|^umsatz|amount/]);const cN=colOf(h,[/beg(ü|u|ue)nstigter|zahlungspflichtiger|auftraggeber|empf(ä|a)nger|^name|gegenpartei|zahlungsbeteiligter/]);
+  const cT=colOf(h,[/verwendungszweck|buchungstext|vorgang|purpose|beschreibung/]);const cI=colOf(h,[/iban|kontonummer/]);const cS=colOf(h,[/soll\/haben|^s\/h$/]);
+  return rows.slice(hi+1).map(r=>{let amt=parseAmt(r[cA]);if(cS>=0&&/^s/i.test(r[cS]||""))amt=-Math.abs(amt);return {d:parseDate(r[cD]),amt,name:cN>=0?r[cN]:"",iban:cI>=0?(r[cI]||"").replace(/\s/g,""):"",text:cT>=0?r[cT]:""};}).filter(r=>r.d&&!isNaN(r.amt)&&r.amt!==0);}
+const nameTokens=s=>String(s||"").toLowerCase().replace(/familie|herr|frau|und|eheleute/g," ").split(/[^a-zäöüß]+/).filter(w=>w.length>=3);
+function guessTx(r){const F=finState();const hay=(r.name+" "+r.text).toLowerCase();
+  if(r.amt>0){let best=null,bs=0;if(r.iban&&F.rules[r.iban]&&tenantById(F.rules[r.iban]))return {type:"rent",tenant:F.rules[r.iban],tax:"inc_rent"};
+    S.tenants.forEach(t=>{const u=unitById(t.unit);let s=0;if(nameTokens(t.name).some(w=>hay.includes(w)))s+=2;if(u&&hay.includes(short(u).toLowerCase()))s+=1;const L=u&&u.tenant===t.id?u.lease:null;if(L&&Math.abs((Number(L.cold)||0)+(Number(L.nk)||0)-r.amt)<0.01)s+=1;if(t.active)s+=0.5;if(s>bs){bs=s;best=t;}});
+    if(best&&bs>=2.5)return {type:"rent",tenant:best.id,tax:/nachzahl|abrechnung/.test(hay)?"inc_uml":"inc_rent"};
+    if(/kaution/.test(hay))return {type:"other",kind:"Kaution",tax:"none"};return {type:"open",tax:""};}
+  for(const [re,k] of FIN_RULES)if(re.test(hay))return {type:"cost",kind:k,tax:taxOfKind(k)};
+  if(S.tenants.some(t=>nameTokens(t.name).some(w=>hay.includes(w)))&&/abrechnung|guthaben|erstatt/.test(hay))return {type:"refund",tax:"inc_uml"};
+  return {type:"open",tax:""};}
+function importStatement(text){const F=finState();const rows=parseStatement(text);const seen=new Set(F.tx.map(x=>x.key));let n=0,auto=0;
+  rows.forEach(r=>{const key=[r.d,r.amt.toFixed(2),r.iban,r.text.slice(0,60)].join("|");if(seen.has(key))return;seen.add(key);const g=guessTx(r);if(g.type!=="open")auto++;
+    F.tx.push({id:BE.uuid(),key,d:r.d,amt:Math.round(r.amt*100)/100,name:r.name,iban:r.iban,text:r.text,hnr:houses()[0]||"",...g,src:"bank"});n++;});
+  F.tx.sort((a,b)=>b.d.localeCompare(a.d));return {n,auto,total:rows.length};}
+async function readTextFile(file){const buf=await file.arrayBuffer();try{return new TextDecoder("utf-8",{fatal:true}).decode(buf);}catch{return new TextDecoder("windows-1252").decode(buf);}}
+// Mietkonto: Soll (Kaltmiete und Vorauszahlung je Monat der Mietzeit) gegen gebuchte Zahlungen
+function rentAccount(y){const F=finState();const nowM=y<String(new Date().getFullYear())?12:new Date().getMonth()+1;const out=[];
+  S.units.filter(u=>!u.pseudo).forEach(u=>(u.tenancies||[]).forEach(tc=>{const t=tc.tenant?tenantById(tc.tenant):null;if(!t)return;const from=tc.from||"0000",to=tc.to||"9999";
+    const L=(t.active&&u.tenant===t.id)?u.lease:tc.lease;const per=(Number(L?.cold)||0)+(Number(L?.nk)||0);let soll=0;const months=[];
+    for(let m=1;m<=12;m++){const ms=`${y}-${String(m).padStart(2,"0")}-01`,me=`${y}-${String(m).padStart(2,"0")}-28`;const due=m<=nowM&&from<=me&&to>=ms;const s=due?per:0;soll+=s;
+      const ist=F.tx.filter(x=>x.type==="rent"&&x.tenant===t.id&&x.d.slice(0,7)===ms.slice(0,7)).reduce((a,b)=>a+b.amt,0);months.push({s,ist,due});}
+    if(!months.some(x=>x.due||x.ist))return;const ist=months.reduce((a,b)=>a+b.ist,0);out.push({t,u,per,months,soll,ist,saldo:ist-soll});}));return out;}
+// Steuerwerte eines Jahres: nur Zeilen mit Betrag
+function taxSummary(y){const F=finState();const sums={};const add=(k,v)=>{if(!k||k==="none"||!v)return;sums[k]=(sums[k]||0)+v;};
+  F.tx.filter(x=>x.d.startsWith(y)).forEach(x=>{if(x.tax==="inc_rent"&&x.tenant){const t=tenantById(x.tenant);const u=t&&unitById(t.unit);const tc=u&&(u.tenancies||[]).find(c=>c.tenant===t.id);const L=(u&&u.tenant===t.id?u.lease:tc?.lease)||{};
+      const cold=Number(L.cold)||0,nk=Number(L.nk)||0;const share=cold+nk>0?cold/(cold+nk):1;add("inc_rent",x.amt*share);add("inc_uml",x.amt*(1-share));}
+    else add(x.tax,TAX[x.tax]?.in?x.amt:-x.amt);});
+  add("wk_afa",Number(F.cfg.afa[y])||0);
+  const rows=Object.keys(TAX).filter(k=>Math.abs(sums[k]||0)>=0.005).map(k=>({k,...TAX[k],v:Math.round(sums[k]*100)/100}));
+  const inc=rows.filter(r=>r.in).reduce((a,b)=>a+b.v,0),wk=rows.filter(r=>!r.in).reduce((a,b)=>a+b.v,0);return {rows,inc,wk,res:inc-wk};}
+function taxSheet(y){const T=taxSummary(y);const other=y!==TAX_FORM_YEAR;const r2=n=>(Math.round(n*100)/100).toLocaleString("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2});
+  return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Anlage V ${esc(y)}</title><style>body{font:15px/1.5 -apple-system,Segoe UI,sans-serif;max-width:760px;margin:30px auto;padding:0 20px;color:#111}table{width:100%;border-collapse:collapse;margin:8px 0 18px}td,th{padding:8px;border-bottom:1px solid #ccc;text-align:left;vertical-align:top}td.z{width:4em;font-weight:700;font-size:18px}td.n{text-align:right;white-space:nowrap;font-weight:700;font-size:18px}h1{font-size:22px;margin-bottom:0}.note{font-size:12px;color:#555}.sum td{border-top:2px solid #111;font-weight:700}</style></head><body>
+  <h1>Anlage V ${esc(y)}: ${esc(S.house.name||"")}</h1><p>${esc(street())}, ${esc(S.house.city||"")}</p>
+  <p>Trage diese Beträge in die Anlage V ein. Nur Zeilen mit Betrag sind aufgeführt, alle anderen bleiben leer.</p>
+  <h2>Einnahmen</h2><table><thead><tr><th>Zeile</th><th>Was</th><th class="n">Euro</th></tr></thead><tbody>${T.rows.filter(r=>r.in).map(r=>`<tr><td class="z">${r.z}</td><td>${esc(r.l)}</td><td class="n">${r2(r.v)}</td></tr>`).join("")||'<tr><td colspan="3">Keine Einnahmen gebucht.</td></tr>'}</tbody></table>
+  <h2>Werbungskosten</h2><table><thead><tr><th>Zeile</th><th>Was</th><th class="n">Euro</th></tr></thead><tbody>${T.rows.filter(r=>!r.in).map(r=>`<tr><td class="z">${r.z}</td><td>${esc(r.l)}</td><td class="n">${r2(r.v)}</td></tr>`).join("")||'<tr><td colspan="3">Keine Ausgaben gekennzeichnet.</td></tr>'}</tbody></table>
+  <table><tbody><tr class="sum"><td>Überschuss (${T.res>=0?"Gewinn":"Verlust"}) zur Kontrolle</td><td class="n">${r2(T.res)}</td></tr></tbody></table>
+  <p class="note">${other?`Die Zeilennummern entsprechen der Anlage V ${TAX_FORM_YEAR}. Das Finanzamt ändert sie manchmal; vergleiche die Bezeichnung mit dem Formular ${esc(y)}. `:""}Erstellt mit Hauswerk am ${fmtD(today())} aus den gekennzeichneten Buchungen. Diese Übersicht ersetzt keine Steuerberatung. Die Belegliste zum Nachweis kannst du in Hauswerk getrennt ausgeben.</p></body></html>`;}
+function belegList(y){const F=finState();const rows=F.tx.filter(x=>x.d.startsWith(y)&&x.tax&&x.tax!=="none").sort((a,b)=>(TAX[a.tax].z||"").localeCompare(TAX[b.tax].z||"")||a.d.localeCompare(b.d));
+  return [["Zeile","Posten","Datum","Betrag","Empfänger/Zahler","Verwendungszweck"],...rows.map(x=>[TAX[x.tax].z,TAX[x.tax].l,fmtD(x.d),x.amt.toFixed(2).replace(".",","),x.name,x.text])];}
+const toCsv=rows=>rows.map(r=>r.map(v=>{v=String(v??"");return /[;"\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v;}).join(";")).join("\r\n");
+function cp1252(str){const ext={"€":0x80,"‚":0x82,"„":0x84,"…":0x85,"‘":0x91,"’":0x92,"“":0x93,"”":0x94,"–":0x96,"—":0x97};const b=new Uint8Array(str.length);for(let i=0;i<str.length;i++){const c=str[i],n=c.charCodeAt(0);b[i]=n<256?n:(ext[c]||0x3F);}return b;}
+function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}
+// DATEV-Buchungsstapel (EXTF 700, Format 21 Version 13), Konten nach SKR 03 oder 04
+const DATEV_ACC={"03":{bank:"1200",rent:"2750",uml:"2750",int:"2100",rep:"2350",cost:"2350",other:"4900"},"04":{bank:"1800",rent:"4860",uml:"4860",int:"7300",rep:"6350",cost:"6350",other:"6300"}};
+function datevFile(y){const F=finState();const c=F.cfg;const A=DATEV_ACC[c.skr==="04"?"04":"03"];const now=new Date();const ts=now.toISOString().replace(/\D/g,"").slice(0,17);
+  const q=s=>`"${String(s??"").replace(/"/g,"").slice(0,60)}"`;
+  const head=["EXTF",700,21,q("Buchungsstapel"),13,ts,"",q("RE"),q("Hauswerk"),q(""),Number(c.berater)||"",Number(c.mandant)||"",`${y}0101`,4,`${y}0101`,`${y}1231`,q(`Hauswerk ${y}`),q(""),1,0,0,q("EUR"),"",q(""),"","",q(c.skr==="04"?"04":"03"),"","",q(""),q("")].map((v,i)=>i===0?'"EXTF"':v).join(";");
+  const cols="Umsatz (ohne Soll/Haben-Kz);Soll/Haben-Kennzeichen;WKZ Umsatz;Kurs;Basis-Umsatz;WKZ Basis-Umsatz;Konto;Gegenkonto (ohne BU-Schlüssel);BU-Schlüssel;Belegdatum;Belegfeld 1;Belegfeld 2;Skonto;Buchungstext";
+  const gk=x=>({inc_rent:A.rent,inc_uml:A.uml,inc_prev:A.rent,inc_other:A.rent,wk_int:A.int,wk_loan:A.int,wk_rep:A.rep,wk_uml:A.cost,wk_own:A.cost,wk_other:A.other}[x.tax]||A.other);
+  const lines=F.tx.filter(x=>x.d.startsWith(y)&&x.tax&&x.tax!=="none").map(x=>[Math.abs(x.amt).toFixed(2).replace(".",","),x.amt>=0?'"S"':'"H"','"EUR"',"","","",A.bank,gk(x),"",x.d.slice(8,10)+x.d.slice(5,7),q(x.id.slice(0,8)),'""',"",q((x.kind||x.name||"").slice(0,60))].join(";"));
+  return cp1252([head,cols,...lines].join("\r\n")+"\r\n");}
+V["v-fin"]=()=>{const F=finState();const y=finYear();const years=[0,1,2,3].map(i=>String(new Date().getFullYear()-i));const f=state.ff||"open";
+  const tx=F.tx.filter(x=>x.d.startsWith(y));const open=tx.filter(x=>x.type==="open"||!x.tax);const RA=rentAccount(y);const late=RA.filter(r=>r.saldo<=-Math.max(1,r.per*0.99));const T=taxSummary(y);
+  const list=f==="open"?open:f==="in"?tx.filter(x=>x.amt>0):f==="out"?tx.filter(x=>x.amt<0):tx;
+  const tenantOpts=sel=>S.tenants.map(t=>`<option value="${esc(t.id)}" ${sel===t.id?"selected":""}>${esc(t.name)} (${esc(short(unitById(t.unit)))})</option>`).join("");
+  const typeSel=x=>x.amt>0?`<select data-fxt="${x.id}"><option value="">Bitte zuordnen</option><optgroup label="Miete von">${tenantOpts(x.type==="rent"?x.tenant:"")}</optgroup><option value="refund" ${x.type==="refund"?"selected":""}>Nachzahlung Nebenkosten</option><option value="k:Kaution" ${x.kind==="Kaution"&&x.type==="other"?"selected":""}>Kaution</option><option value="k:Sonstiges" ${x.type==="other"&&x.kind!=="Kaution"?"selected":""}>Sonstige Einnahme</option></select>`
+    :`<select data-fxk="${x.id}"><option value="">Bitte zuordnen</option>${FIN_COST_KINDS.map(k=>`<option ${x.kind===k?"selected":""}>${esc(k)}</option>`).join("")}<option value="refund" ${x.type==="refund"?"selected":""}>Erstattung an Mieter</option></select>`;
+  const taxSel=x=>`<select data-fxtax="${x.id}" aria-label="Steuer"><option value="">Steuer?</option>${Object.entries(TAX).filter(([k,v])=>k!=="wk_afa"&&(x.amt>0?v.in||k==="none":!v.in)).map(([k,v])=>`<option value="${k}" ${x.tax===k?"selected":""}>${v.z?"Z. "+v.z+": ":""}${esc(v.l)}</option>`).join("")}</select>`;
+  return `<div><div class="eyebrow">Mieteingänge, Ausgaben, Steuer</div><h2>Finanzen</h2></div>
+  <div class="row"><div class="seg tabs">${years.map(x=>`<button type="button" data-fy="${x}" aria-pressed="${x===y}">${x}</button>`).join("")}</div></div>
+  ${late.length?`<div class="callout warnc" role="alert"><b>Mietrückstand:</b> ${late.map(r=>`${esc(r.t.name)} ${eur(-r.saldo)}`).join(", ")}.</div>`:""}
+  <section class="box"><div class="fstep"><span class="fnum">1</span><span class="flabel">Kontoauszug einlesen</span></div>
+    <p class="small muted" style="margin:0">Im Online-Banking den Umsatz als <b>CSV</b> oder <b>CAMT (XML)</b> herunterladen und hier auswählen. Hauswerk erkennt Mieten und typische Kosten selbst und merkt sich deine Zuordnungen.</p>
+    <div class="row"><label class="btn primary" style="cursor:pointer">Datei auswählen<input type="file" id="finfile" accept=".csv,.txt,.xml,.camt,text/csv,application/xml" hidden></label><button type="button" id="finmanbtn">Beleg von Hand eintragen</button></div>
+    ${state.finman?`<form class="add" id="f-finman"><label style="flex:0 1 150px">Datum<input type="date" name="d" required value="${today()}"></label><label style="flex:0 1 140px">Betrag €<input name="amt" inputmode="decimal" required placeholder="-120,00 für Ausgabe"></label><label style="flex:2 1 200px">Wofür<input name="name" required placeholder="z. B. Handwerker Müller, Rechnung 123"></label><label style="flex:1 1 200px">Art<select name="kind">${FIN_COST_KINDS.map(k=>`<option>${esc(k)}</option>`).join("")}</select></label><label style="flex:1 1 200px">Beleg (Foto oder PDF)<input type="file" name="file" accept="image/*,application/pdf"></label><button class="primary" type="submit">Speichern</button></form>`:""}</section>
+  <section class="box"><div class="fstep"><span class="fnum">2</span><span class="flabel">Buchungen ${esc(y)}${open.length?` · <span class="pill p-warn">${open.length} offen</span>`:""}</span></div>
+    <div class="seg tabs">${[["open","Offen"],["in","Eingänge"],["out","Ausgaben"],["all","Alle"]].map(([k,l])=>`<button type="button" data-ff="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div>
+    <div class="ftbl"><table class="keep"><thead><tr><th>Datum</th><th>Von / an</th><th class="num">Betrag</th><th>Zuordnung</th><th>Steuer (Anlage V)</th><th class="c-ck"></th></tr></thead><tbody>
+    ${list.slice(0,300).map(x=>`<tr><td>${fmtD(x.d)}</td><td><b>${esc(x.name||"–")}</b><br><span class="small muted">${esc((x.text||"").slice(0,90))}</span>${x.file?` <button type="button" class="mini" data-file="${esc(x.file)}">Beleg</button>`:""}</td><td class="num"><span class="${x.amt<0?"err":""}">${eur(x.amt)}</span></td><td>${typeSel(x)}</td><td>${taxSel(x)}</td><td class="c-ck"><button type="button" class="ghost mini" data-fxdel="${x.id}" aria-label="Buchung löschen">✕</button></td></tr>`).join("")||`<tr><td colspan="6" class="muted">${f==="open"?"Alles zugeordnet.":"Keine Buchungen."}</td></tr>`}</tbody></table></div></section>
+  <section class="box"><div class="fstep"><span class="fnum">3</span><span class="flabel">Mietkonto ${esc(y)}</span></div>
+    <div class="tbl"><table><thead><tr><th>Mieter</th><th class="num">Soll bis heute</th><th class="num">Bezahlt</th><th class="num">Stand</th><th></th></tr></thead><tbody>
+    ${RA.map(r=>`<tr><td><b>${esc(r.t.name)}</b><br><span class="small muted">${esc(short(r.u))} · ${eur(r.per)} im Monat</span></td><td class="num">${eur(r.soll)}</td><td class="num">${eur(r.ist)}</td><td class="num"><span class="pill ${r.saldo<-0.5?"p-warn":"p-ok"}">${r.saldo<-0.5?"fehlt "+eur(-r.saldo):r.saldo>0.5?"Guthaben "+eur(r.saldo):"ausgeglichen"}</span></td><td>${r.saldo<-0.5&&r.t.active?`<button type="button" class="mini" data-fremind="${esc(r.t.id)}">Freundlich erinnern</button>`:""}</td></tr>`).join("")||'<tr><td colspan="5" class="muted">Keine Mietverhältnisse in diesem Jahr.</td></tr>'}</tbody></table></div>
+    <p class="small muted" style="margin:0">Soll ist Kaltmiete plus Vorauszahlung für jeden Monat der Mietzeit bis heute.</p></section>
+  <section class="box"><div class="fstep"><span class="fnum">4</span><span class="flabel">Steuer ${esc(y)} (Anlage V)</span></div>
+    <div class="fields"><label style="flex:0 1 260px">Gebäude-AfA ${esc(y)} in € (Zeile 33)<input data-fafa inputmode="decimal" value="${esc(String(F.cfg.afa[y]||"").replace(".",","))}" placeholder="z. B. 2% vom Gebäudewert"></label></div>
+    <div class="tbl"><table><thead><tr><th>Zeile</th><th>Was</th><th class="num">Euro</th></tr></thead><tbody>${T.rows.map(r=>`<tr><td><b>${r.z}</b></td><td>${esc(r.l)}</td><td class="num">${eur(r.v)}</td></tr>`).join("")||'<tr><td colspan="3" class="muted">Noch nichts gekennzeichnet.</td></tr>'}
+    ${T.rows.length?`<tr><td></td><td><b>Überschuss</b></td><td class="num"><b>${eur(T.res)}</b></td></tr>`:""}</tbody></table></div>
+    ${open.length?`<p class="small err" style="margin:0">${open.length} Buchung${open.length===1?" ist":"en sind"} noch nicht gekennzeichnet und fehlen in der Übersicht.</p>`:""}
+    <div class="row"><button type="button" class="primary" id="ftaxsheet">Ausfüllhilfe Anlage V öffnen</button><button type="button" id="fbeleg">Belegliste (CSV)</button><button type="button" id="fnk">Kosten in Nebenkostenabrechnung ${esc(y)} übernehmen</button></div></section>
+  <section class="box"><div class="fstep"><span class="fnum">5</span><span class="flabel">Für den Steuerberater (DATEV)</span></div>
+    <div class="fields"><label style="flex:0 1 160px">Kontenrahmen<select data-fcfg="skr"><option value="03" ${F.cfg.skr!=="04"?"selected":""}>SKR 03</option><option value="04" ${F.cfg.skr==="04"?"selected":""}>SKR 04</option></select></label><label style="flex:0 1 170px">Beraternummer<input data-fcfg="berater" inputmode="numeric" value="${esc(F.cfg.berater||"")}"></label><label style="flex:0 1 170px">Mandantennummer<input data-fcfg="mandant" inputmode="numeric" value="${esc(F.cfg.mandant||"")}"></label></div>
+    <div class="row"><button type="button" id="fdatev">DATEV-Datei ${esc(y)} herunterladen</button><span class="small muted">Buchungsstapel, liest jede DATEV-Kanzlei ein. Beim ersten Mal bitte vom Steuerberater testen lassen.</span></div></section>`;};
+function wireFin(){
+  if(route()!=="v-fin")return;const F=finState();const tx=id=>F.tx.find(x=>x.id===id);
+  on("[data-fy]","click",(e,b)=>{state.fy=b.dataset.fy;render();});
+  on("[data-ff]","click",(e,b)=>{state.ff=b.dataset.ff;render();});
+  on("#finfile","change",async(e,i)=>{const file=i.files[0];if(!file)return;try{const r=importStatement(await readTextFile(file));change(()=>{});state.ff="open";
+    toast(r.n?`${r.n} neue Buchungen eingelesen, ${r.auto} davon automatisch zugeordnet.`:"Keine neuen Buchungen in der Datei.");}catch(err){toast("Datei nicht lesbar: "+(err.message||err));}});
+  on("#finmanbtn","click",()=>{state.finman=!state.finman;render();});
+  on("#f-finman","submit",async(e,f)=>{e.preventDefault();const d=fd(f);const file=f.querySelector('[name="file"]').files[0];let data="";
+    if(file){if(file.size>8e6){toast("Der Beleg ist größer als 8 MB.");return;}data=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(file);});}
+    let amt=parseAmt(d.amt);if(isNaN(amt)){toast("Bitte einen Betrag eingeben.");return;}if(amt>0&&d.kind!=="Kaution"&&d.kind!=="Sonstiges")amt=-amt;
+    change(()=>{F.tx.unshift({id:BE.uuid(),key:"hand|"+BE.uuid(),d:d.d,amt,name:d.name,iban:"",text:"von Hand",hnr:houses()[0]||"",type:amt>0?"other":"cost",kind:d.kind,tax:amt>0?(d.kind==="Kaution"?"none":"inc_other"):taxOfKind(d.kind),file:data||"",src:"hand"});F.tx.sort((a,b)=>b.d.localeCompare(a.d));state.finman=false;});toast("Beleg gespeichert.");});
+  on("[data-fxt]","change",(e,s)=>{const x=tx(s.dataset.fxt);const v=s.value;change(()=>{if(!v){x.type="open";x.tax="";}
+    else if(v==="refund"){x.type="refund";x.tax="inc_uml";}else if(v.startsWith("k:")){x.type="other";x.kind=v.slice(2);x.tax=x.kind==="Kaution"?"none":"inc_other";}
+    else{x.type="rent";x.tenant=v;x.tax=x.tax&&x.tax!=="none"&&TAX[x.tax].in?x.tax:"inc_rent";if(x.iban)F.rules[x.iban]=v;
+      F.tx.forEach(o=>{if(o.type==="open"&&o.amt>0&&o.iban&&o.iban===x.iban){o.type="rent";o.tenant=v;o.tax="inc_rent";}});}});});
+  on("[data-fxk]","change",(e,s)=>{const x=tx(s.dataset.fxk);change(()=>{if(!s.value){x.type="open";x.tax="";}else if(s.value==="refund"){x.type="refund";x.tax="inc_uml";}else{x.type="cost";x.kind=s.value;x.tax=taxOfKind(s.value);}});});
+  on("[data-fxtax]","change",(e,s)=>{const x=tx(s.dataset.fxtax);change(()=>{x.tax=s.value;if(x.type==="open"&&s.value)x.type=x.amt>0?"other":"cost";});});
+  on("[data-fxdel]","click",(e,b)=>change(()=>{F.tx=F.tx.filter(x=>x.id!==b.dataset.fxdel);}));
+  on("[data-fafa]","change",(e,i)=>change(()=>{F.cfg.afa[finYear()]=parseAmt(i.value)||0;}));
+  on("[data-fcfg]","change",(e,i)=>change(()=>{F.cfg[i.dataset.fcfg]=i.value.trim();}));
+  on("[data-fremind]","click",(e,b)=>{const t=tenantById(b.dataset.fremind);const r=rentAccount(finYear()).find(x=>x.t.id===t.id);
+    change(()=>S.messages.push({id:BE.uuid(),unit:t.unit,from:"landlord",text:`Hallo ${t.name}, auf deinem Mietkonto ist ein offener Betrag von ${eur(-r.saldo)}. Vielleicht ist eine Zahlung untergegangen. Magst du kurz nachsehen? Danke!`,at:Date.now(),unreadT:true}));toast(`Erinnerung an ${t.name} gesendet.`);});
+  on("#ftaxsheet","click",()=>{const w=window.open("","_blank");if(w){w.document.write(taxSheet(finYear()));w.document.close();}else toast("Bitte Pop-ups erlauben.");});
+  on("#fbeleg","click",()=>download(`Belegliste-AnlageV-${finYear()}.csv`,"﻿"+toCsv(belegList(finYear())),"text/csv;charset=utf-8"));
+  on("#fdatev","click",()=>{const y=finYear();if(!F.tx.some(x=>x.d.startsWith(y)&&x.tax&&x.tax!=="none")){toast("Für dieses Jahr ist nichts gekennzeichnet.");return;}download(`EXTF_Buchungsstapel_Hauswerk_${y}.csv`,datevFile(y),"text/csv;charset=windows-1252");});
+  on("#fnk","click",()=>{const y=finYear();const h=houses()[0]||"";state.nky=y;state.nkh=h;const {P}=nkPeriod();const sums={};F.tx.filter(x=>x.d.startsWith(y)&&x.type==="cost"&&NK_KINDS.includes(x.kind)).forEach(x=>{sums[x.kind]=(sums[x.kind]||0)-x.amt;});
+    const ks=Object.keys(sums);if(!ks.length){toast("Keine umlagefähigen Kosten in diesem Jahr gebucht.");return;}
+    change(()=>ks.forEach(k=>{const c=P.costs.find(c=>c.kind===k);const v=Math.round(sums[k]*100)/100;if(c)c.amount=v;else P.costs.push({id:BE.uuid(),kind:k,amount:v,key:NK_DEFAULT_KEY[k]||"area",meter:NK_DEFAULT_METER[k]||""});}));
+    toast(`${ks.length} Kostenarten übernommen.`);location.hash="v-nk";});
+}
+
+/* ================= Umzug: Wohnungen und Mieter aus Excel oder anderem Programm übernehmen ================= */
+const IMP_COLS={hnr:[/^haus|hausnummer|^nr\.?$|objekt/],label:[/^wohnung|^lage|bezeichnung|einheit/],floor:[/etage|geschoss|stockwerk/],size:[/fl(ä|ae)che|m²|qm|m2/],rooms:[/zimmer|r(ä|ae)ume/],
+  name:[/^mieter|^name|vorname.*nachname|^nachname/],email:[/e-?mail/],phone:[/telefon|handy|mobil|tel\.?$/],from:[/einzug|mietbeginn|beginn|seit/],cold:[/kalt|grundmiete|nettomiete/],nk:[/nebenkosten|vorauszahlung|betriebskosten|^nk/],deposit:[/kaution/]};
+const IMP_TEMPLATE="Hausnummer;Wohnung;Etage;Fläche m²;Zimmer;Mieter;E-Mail;Telefon;Einzug;Kaltmiete;Nebenkosten;Kaution\r\n12;EG links;Erdgeschoss;68;3;Familie Muster;muster@example.de;0170 1234567;01.04.2021;620;190;1860\r\n";
+function impParse(text){const rows=csvRows(text);if(rows.length<2)throw new Error("Mindestens eine Kopfzeile und eine Zeile mit Daten nötig.");
+  const h=rows[0];const idx=Object.fromEntries(Object.entries(IMP_COLS).map(([k,res])=>[k,colOf(h,res)]));
+  if(idx.label<0&&idx.name<0)throw new Error("Keine Spalte „Wohnung“ oder „Mieter“ gefunden. Bitte die Vorlage nutzen.");
+  const g=(r,k)=>idx[k]>=0?(r[idx[k]]||"").trim():"";
+  return {idx,rows:rows.slice(1).map((r,i)=>({hnr:g(r,"hnr")||houses()[0]||"1",label:g(r,"label")||`Wohnung ${i+1}`,floor:g(r,"floor"),size:parseAmt(g(r,"size"))||0,rooms:parseAmt(g(r,"rooms"))||0,
+    name:g(r,"name"),email:g(r,"email"),phone:g(r,"phone"),from:parseDate(g(r,"from")),cold:parseAmt(g(r,"cold"))||0,nk:parseAmt(g(r,"nk"))||0,deposit:parseAmt(g(r,"deposit"))||0})).filter(r=>r.label||r.name)};}
+function impApply(rows){let nu=0,nt=0;rows.forEach(r=>{const name=`Nr. ${r.hnr}, ${r.label}`;let u=S.units.find(x=>!x.pseudo&&x.hnr===r.hnr&&short(x).toLowerCase()===r.label.toLowerCase());
+  if(!u){u={id:BE.uuid(),hnr:r.hnr,name,size:r.size,rooms:r.rooms,floor:r.floor,tenant:null,lease:null,meters:[],circuits:[],devices:[],docs:[],tenancies:[]};S.units.push(u);nu++;}
+  else{if(r.size)u.size=r.size;if(r.rooms)u.rooms=r.rooms;if(r.floor)u.floor=r.floor;}
+  if(r.name&&!u.tenant){const t={id:BE.uuid(),name:r.name,email:r.email,phone:r.phone,unit:u.id,code:"",active:true};S.tenants.push(t);u.tenant=t.id;
+    u.lease={cold:r.cold,nk:r.nk,deposit:r.deposit,start:r.from||today(),notice:"3 Monate",type:"Standard",next:"",nextText:""};u.tenancies=u.tenancies||[];u.tenancies.push({tenant:t.id,name:t.name,from:r.from||today(),to:""});nt++;}});
+  return {nu,nt};}
+function impBox(){const P=state.imp;return `<section class="box"><h3>Aus Excel oder einem anderen Programm übernehmen</h3>
+  <p class="small muted" style="margin:0">In Excel die Tabelle markieren, kopieren und unten einfügen. Oder eine CSV-Datei wählen, die dein bisheriges Programm (zum Beispiel immocloud, objego, Haufe) exportiert. Hauswerk erkennt die Spalten selbst.</p>
+  <textarea id="imptext" rows="5" placeholder="Hier einfügen: Hausnummer, Wohnung, Fläche, Mieter, E-Mail, Einzug, Kaltmiete, Nebenkosten …" style="width:100%">${esc(state.imptext||"")}</textarea>
+  <div class="row"><button type="button" class="primary" id="impcheck">Prüfen</button><label class="btn" style="cursor:pointer">CSV-Datei wählen<input type="file" id="impfile" accept=".csv,.txt,text/csv" hidden></label><button type="button" class="mini" id="imptpl">Vorlage herunterladen</button></div>
+  ${P?.err?`<div class="callout warnc" role="alert">${esc(P.err)}</div>`:""}
+  ${P?.rows?`<div class="ftbl"><table class="keep"><thead><tr><th>Haus</th><th>Wohnung</th><th class="num">m²</th><th>Mieter</th><th>Einzug</th><th class="num">Kalt</th><th class="num">NK</th></tr></thead><tbody>${P.rows.slice(0,200).map(r=>`<tr><td>${esc(r.hnr)}</td><td>${esc(r.label)}</td><td class="num">${num(r.size,1)}</td><td>${esc(r.name||"leer")}</td><td>${r.from?fmtD(r.from):"–"}</td><td class="num">${r.cold?eur(r.cold):"–"}</td><td class="num">${r.nk?eur(r.nk):"–"}</td></tr>`).join("")}</tbody></table></div>
+    <div class="row"><button type="button" class="primary" id="impgo">${P.rows.length} Zeilen übernehmen</button><button type="button" id="impcancel">Abbrechen</button></div>`:""}</section>`;}
+function wireImp(){
+  if(route()!=="v-units")return;
+  on("#impbtn","click",()=>{state.impopen=!state.impopen;state.imp=null;render();});
+  const check=t=>{state.imptext=t;try{state.imp=impParse(t);}catch(err){state.imp={err:err.message};}render();};
+  on("#impcheck","click",()=>check($("#imptext").value));
+  on("#impfile","change",async(e,i)=>{const f=i.files[0];if(f)check(await readTextFile(f));});
+  on("#imptpl","click",()=>download("Hauswerk-Vorlage-Wohnungen.csv","﻿"+IMP_TEMPLATE,"text/csv;charset=utf-8"));
+  on("#impcancel","click",()=>{state.imp=null;state.impopen=false;render();});
+  on("#impgo","click",()=>{let r;change(()=>{r=impApply(state.imp.rows);state.imp=null;state.imptext="";state.impopen=false;});toast(`${r.nu} Wohnungen und ${r.nt} Mieter übernommen. Einladungscodes erzeugst du bei der jeweiligen Wohnung.`);});
 }
 
 S=blank();

@@ -33,6 +33,27 @@ for (const d of demos) {
     const sumShares = await p.evaluate(() => [...document.querySelectorAll("#view .tbl tbody tr td:nth-child(3)")].map((t) => Number(t.textContent.replace(/[^0-9,]/g, "").replace(",", "."))).reduce((a, b) => a + b, 0));
     console.log("NK Summe Anteile:", sumShares.toFixed(2), "(soll 6600.00)");
     if (Math.abs(sumShares - 6600) > 0.05) errs.push("NK: Anteile ergeben nicht die Gesamtkosten");
+    // Finanzen: Kontoauszug (Windows-1252 wie viele Banken) einlesen, Steuer und DATEV
+    await p.evaluate(() => (location.hash = "#v-fin")); await p.waitForTimeout(150);
+    await p.click('[data-fy="2025"]'); await p.waitForTimeout(100);
+    await p.setInputFiles("#finfile", new URL("./daten/kontoauszug.csv", import.meta.url).pathname); await p.waitForTimeout(400);
+    console.log("FIN toast:", await p.$eval(".toast, #toast", (e) => e.textContent).catch(() => "?"));
+    await p.click('[data-ff="all"]'); await p.waitForTimeout(100);
+    const fin = await p.$$eval("#view .ftbl tbody tr", (rs) => rs.map((r) => [...r.querySelectorAll("td")].slice(0, 5).map((td) => { const s = td.querySelector("select"); return s ? s.options[s.selectedIndex].text : td.innerText.replace(/\s+/g, " ").slice(0, 40); }).join(" | ")));
+    fin.forEach((r) => console.log("  ", r));
+    const taxRows = await p.$$eval("#view section:nth-of-type(4) tbody tr", (rs) => rs.map((r) => r.innerText.replace(/\s+/g, " ")));
+    console.log("STEUER:", taxRows.join(" / "));
+    const dl = p.waitForEvent("download"); await p.click("#fdatev"); const f = await dl; const buf = await (await import("node:fs/promises")).readFile(await f.path());
+    console.log("DATEV:", f.suggestedFilename(), buf.length, "Bytes, Kopf:", buf.toString("latin1").split("\r\n")[0].slice(0, 80));
+    if (!buf.toString("latin1").startsWith('"EXTF";700;21')) errs.push("DATEV-Kopf falsch");
+    const pop = p.waitForEvent("popup"); await p.click("#ftaxsheet"); const w = await pop; await w.waitForLoadState();
+    console.log("ANLAGE V:", (await w.innerText("body")).replace(/\s+/g, " ").slice(0, 400)); await w.close();
+    // Umzug aus Excel: eingefügte Tabelle
+    await p.evaluate(() => (location.hash = "#v-units")); await p.waitForTimeout(150);
+    await p.click("#impbtn"); await p.fill("#imptext", "Haus\tWohnung\tFläche\tMieter\tEinzug\tKaltmiete\tNebenkosten\n14\tDG\t55,5\tFrau Test\t01.05.2024\t500\t150\n14\tEG\t70\t\t\t\t");
+    await p.click("#impcheck"); await p.waitForTimeout(100); await p.click("#impgo"); await p.waitForTimeout(150);
+    console.log("IMPORT:", await p.evaluate(() => document.body.innerText.includes("Nr. 14") || [...document.querySelectorAll(".ucard")].map((c) => c.innerText).join(" ").includes("DG")));
+    await p.evaluate(() => (location.hash = "#v-nk")); await p.waitForTimeout(150);
     const send = await p.$("[data-nksend]");
     if (send) { await send.click(); await p.waitForTimeout(200); console.log("NK gesendet:", await p.$$eval(".pill.p-ok", (x) => x.map((y) => y.textContent).join(" | "))); }
   }

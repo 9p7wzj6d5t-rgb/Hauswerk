@@ -191,6 +191,7 @@ function build({ prop, shared, units, tens, items }, place) {
     janitor: src.janitor || { name: "", company: "", phone: "" },
     home: src.home || defaults.home(shared),
     nk: set.nk || { periods: {} },
+    fin: set.fin || { tx: [], rules: {}, cfg: { skr: "03", afa: {} } },
   };
   const docsByUnit = {};
   items.filter((x) => x.kind === "document").forEach((x) => { (docsByUnit[x.unit_id] = docsByUnit[x.unit_id] || []).push({ ...x.data, id: x.id, scope: "tenancy" }); });
@@ -226,7 +227,7 @@ function build({ prop, shared, units, tens, items }, place) {
 }
 
 // ---------- Speichern ----------
-const SETTINGS_KEYS = ["house", "waste", "crafts", "emerg", "janitor", "houseMeters", "market", "home", "nk"];
+const SETTINGS_KEYS = ["house", "waste", "crafts", "emerg", "janitor", "houseMeters", "market", "home", "nk", "fin"];
 function sharedOf(S) {
   const E = S.emerg || {};
   const tc = E.tenantCraft || {};

@@ -158,4 +158,15 @@ r = await BE.load(); S = r.S;
 ok(!lastErr && S.notices.length === 1 && S.units.length === 2 && S.house.name === "Neuer Name", "Löschen und Umbenennen gespeichert");
 // zweites Speichern ohne Änderung schreibt nichts
 lastErr = null; await BE.save(S); ok(!lastErr, "Speichern ohne Änderung ohne Fehler");
+
+// 6) Finanzen und Nebenkosten bleiben beim Vermieter
+S.fin = { tx: [{ id: "f1", d: "2025-01-03", amt: 780, name: "Schmidt", type: "rent", tax: "inc_rent" }], rules: {}, cfg: { skr: "03", afa: { 2025: 1200 } } };
+S.nk = { periods: { "2025|2": { from: "2025-01-01", to: "2025-12-31", costs: [{ kind: "Grundsteuer", amount: 900, key: "area" }], persons: {}, varShare: 70, sent: {} } } };
+lastErr = null; await BE.save(S); r = await BE.load(); S = r.S;
+ok(!lastErr && S.fin.tx.length === 1 && S.fin.cfg.afa["2025"] === 1200 && S.nk.periods["2025|2"].costs.length === 1, "Vermieter speichert Finanzen und Nebenkosten");
+UID = users.T; await BE.currentUser();
+const leak = await q("select settings from properties");
+ok(!JSON.stringify(leak.data || []).includes("Schmidt") && !JSON.stringify(leak.data || []).includes("Grundsteuer"), "Mieter sieht keine Finanzen und keine Nebenkosten-Rohdaten");
+const leak2 = await q("select * from property_shared");
+ok(!JSON.stringify(leak2.data || []).includes("inc_rent"), "Auch die geteilte Hausansicht enthält keine Finanzen");
 await pool.end();
