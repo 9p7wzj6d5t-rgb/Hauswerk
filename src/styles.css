@@ -66,6 +66,7 @@ h3{font:600 1.12rem/1.25 var(--display);letter-spacing:-.02em;margin:0}
 .eyebrow{font-size:.82rem;color:var(--muted);font-weight:500}
 .banner{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;background:var(--accent-soft);border-radius:14px;padding:12px 16px;font-size:.92rem}
 .banner b{color:var(--accent);font-weight:600}
+@media (max-width:700px){.banner{padding:6px 12px;font-size:.8rem;border-radius:10px;gap:6px}.banner .bmore{display:none}}
 /* surfaces */
 .box{background:var(--panel);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:14px;min-width:0;box-shadow:var(--shadow)}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:16px;align-items:start}
@@ -512,3 +513,16 @@ details summary{cursor:pointer;color:var(--accent);min-height:32px}
 /* lange Wörter, Links und E-Mails brechen um statt die Seite zu verbreitern */
 #view{overflow-wrap:anywhere;word-break:normal}
 #view td,#view th{overflow-wrap:anywhere}
+/* WEG-Eigentümerliste am Handy als Karten statt enger Tabelle */
+@media (max-width:700px){
+  .owntbl thead{display:none}
+  .owntbl,.owntbl tbody{display:block}
+  .owntbl tr{display:grid;grid-template-columns:minmax(0,1fr) 6.5em;gap:6px 8px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .owntbl td{display:block;padding:0!important;border:0!important}
+  .owntbl td:nth-child(1),.owntbl td:nth-child(2),.owntbl td:nth-child(5){grid-column:1/-1}
+  .owntbl td input{width:100%}
+}
+.docov{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:flex;flex-direction:column;padding:max(12px,env(safe-area-inset-top)) 12px 12px}
+.docov .docbar{display:flex;gap:8px;align-items:center;background:var(--card,#fff);border-radius:14px 14px 0 0;padding:10px 12px}
+.docov iframe{flex:1;width:100%;border:0;background:#fff;border-radius:0 0 14px 14px}
+@media print{.docov{display:none!important}}

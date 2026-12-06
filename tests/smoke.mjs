@@ -27,7 +27,8 @@ for (const d of demos) {
     if (wgb) { const pop = p.waitForEvent("popup"); await wgb.click(); const w = await pop; await w.waitForLoadState(); console.log("WGB:", (await w.innerText("body")).replace(/\s+/g, " ").slice(0, 260)); await w.close(); } else errs.push("Kein Knopf Wohnungsgeberbestätigung");
     await p.evaluate(() => (location.hash = "#v-meter")); await p.waitForTimeout(150);
     await p.click("#heatsend"); await p.waitForTimeout(150); const hi = await p.$eval("#toast, .toast", (e) => e.textContent).catch(() => "?"); console.log("HEATINFO:", hi); if (!/an \d+ Mietparteien/.test(hi)) errs.push("Verbrauchsinformation nicht gesendet");
-    // Nebenkostenabrechnung: Kosten eintragen, Ergebnis prüfen, an Mieter senden
+    // Nebenkostenabrechnung: Kosten eintragen, Ergebnis prüfen, an Mieter senden (Demo-Kosten vorher leeren)
+    await p.goto(url + "?hwtest"); await p.waitForTimeout(400); await p.evaluate(() => { const H = window.__hw; H.S.nk = { periods: {} }; H.save(); H.render(); });
     await p.evaluate(() => (location.hash = "#v-nk")); await p.waitForTimeout(200);
     for (const [k, a] of [["Grundsteuer", "1200"], ["Heizung", "4800"], ["Müllabfuhr", "600"]]) {
       await p.selectOption('#f-nkcost select[name="kind"]', k); await p.fill('#f-nkcost input[name="amount"]', a);
@@ -58,7 +59,8 @@ for (const d of demos) {
     await p.click("#impbtn"); await p.fill("#imptext", "Haus\tWohnung\tFläche\tMieter\tEinzug\tKaltmiete\tNebenkosten\n14\tDG\t55,5\tFrau Test\t01.05.2024\t500\t150\n14\tEG\t70\t\t\t\t");
     await p.click("#impcheck"); await p.waitForTimeout(100); await p.click("#impgo"); await p.waitForTimeout(150);
     console.log("IMPORT:", await p.evaluate(() => document.body.innerText.includes("Nr. 14") || [...document.querySelectorAll(".ucard")].map((c) => c.innerText).join(" ").includes("DG")));
-    // Solar: Anlage anlegen, zwei Portal-Exporte und eine Ablesung
+    // Solar: Anlage anlegen, zwei Portal-Exporte und eine Ablesung (Demo-Anlage vorher entfernen)
+    await p.goto(url + "?hwtest"); await p.waitForTimeout(400); await p.evaluate(() => { const H = window.__hw; H.S.solar = { plants: [], cfg: { feedCt: 7.9, priceCt: 35 } }; H.save(); H.render(); });
     await p.evaluate(() => (location.hash = "#v-solar")); await p.waitForTimeout(150);
     await p.fill('#f-solarnew input[name="name"]', "Dach Süd"); await p.fill('#f-solarnew input[name="kwp"]', "9,8"); await p.click('#f-solarnew button[type="submit"]'); await p.waitForTimeout(150);
     await p.click('[data-sy="2025"]'); await p.waitForTimeout(100);
@@ -196,7 +198,8 @@ for (const d of demos) {
 {
   await p.evaluate(() => { localStorage.clear(); }); await p.goto(url); await p.waitForTimeout(400);
   await p.$eval('[data-ademo="landlord"]', (e) => e.click()); await p.waitForTimeout(300);
-  await p.evaluate(() => (location.hash = "#v-set")); await p.waitForTimeout(150); await p.click("#wegon"); await p.waitForTimeout(150);
+  // Demo bringt ein WEG-Beispiel mit; für die Rechenprüfung leer beginnen
+  await p.goto(url + "?hwtest"); await p.waitForTimeout(400); await p.evaluate(() => { const H = window.__hw; H.S.weg = { on: true }; H.save(); H.render(); });
   await p.evaluate(() => (location.hash = "#v-weg")); await p.waitForTimeout(150);
   if ((await p.$eval("#view h2", (e) => e.textContent)) !== "WEG-Verwaltung") errs.push("WEG: Seite fehlt");
   const ids = await p.$$eval("#f-wegown input[name^='m_']", (x) => x.map((i) => i.name));
