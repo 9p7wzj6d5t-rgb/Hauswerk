@@ -297,4 +297,28 @@ const forged = await q("insert into items(id, property_id, kind, data) values ('
 ok(!!forged.error, "Hausmeister kann keine Nachricht im Namen der Verwaltung schreiben");
 UID = users.L; await BE.currentUser(); r = await BE.load();
 ok(r.S.staffMsgs.length === 2 && r.S.staffMsgs.some((m) => m.id === "sm2" && m.unread), "Verwaltung sieht die Antwort");
+// 14) Rechte-Prüfung: Dateien, gefälschte Nachrichten, Aufgaben vom Hausmeister, Zugangscodes
+const pid14 = pidRow.id;
+const fa = async (path) => (await q("select file_access($1, false) as ok", [path])).data?.[0]?.ok;
+UID = users.J; await BE.currentUser();
+ok((await fa(`${pid14}/u-a1/x.jpg`)) === true && (await fa(`${pid14}/h/x.jpg`)) === true, "Hausmeister öffnet Fotos von Haus und Wohnungen");
+ok((await fa(`${pid14}/t-ten1/vertrag.pdf`)) === false && (await fa(`${pid14}/a/beleg.pdf`)) === false, "Hausmeister öffnet keine Mietverträge, Abrechnungen und Belege");
+const jTask = await q("insert into items(id, property_id, kind, unit_id, to_janitor, data) values ('jt1', $1, 'task', 'a1', false, '{}')", [pid14]);
+ok(!!jTask.error, "Hausmeister kann Mietern keine Aufgaben geben");
+UID = users.T; await BE.currentUser();
+const tOk = await q("insert into items(id, property_id, kind, unit_id, tenancy_id, data) values ('mt1', $1, 'message', 'a1', 'ten1', $2)", [pid14, JSON.stringify({ from: "tenant", text: "Hallo", at: 1 })]);
+ok(!tOk.error, "Mieter schreibt eine Nachricht");
+const tFake = await q("insert into items(id, property_id, kind, unit_id, tenancy_id, data) values ('mt2', $1, 'message', 'a1', 'ten1', $2)", [pid14, JSON.stringify({ from: "landlord", text: "Miete erlassen", at: 2 })]);
+ok(!!tFake.error, "Mieter kann keine Nachricht im Namen des Vermieters schreiben");
+const lm = (await pool.query("select id from items where kind = 'message' and tenancy_id = 'ten1' and data->>'from' = 'landlord' limit 1")).rows[0];
+if (lm) { const tEd = await q("update items set data = jsonb_set(data, '{text}', '\"geändert\"') where id = $1", [lm.id]); ok(!!tEd.error, "Mieter kann Nachrichten des Vermieters nicht ändern"); }
+UID = users.L; await BE.currentUser();
+const shortInv = await q("insert into invites(code, property_id, role) values ('HM-ABCDE', $1, 'manager')", [pid14]);
+ok(!!shortInv.error, "Zu kurze Einladungscodes werden abgelehnt");
+const goodCode = await BE.createInvite("janitor", "Dritter");
+await pool.query("insert into auth.users(id,email) values ('88888888-8888-8888-8888-888888888888','x@x.de') on conflict do nothing");
+UID = "88888888-8888-8888-8888-888888888888"; await BE.currentUser();
+for (let i = 0; i < 10; i++) { try { await BE.acceptCode("HM-FALSCH-" + i + "XXXX", "x"); } catch (e) {} }
+let blocked = ""; try { await BE.acceptCode(goodCode, "x"); } catch (e) { blocked = e.message; }
+ok(/Zu viele Versuche/.test(blocked), "Nach 10 falschen Codes ist eine Stunde Pause (kein Durchprobieren)");
 await pool.end();

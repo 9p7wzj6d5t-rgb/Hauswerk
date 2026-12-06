@@ -76,6 +76,7 @@ export async function signOut() {
 export async function acceptCode(code, name) {
   const { data, error } = await sb.rpc("accept_code", { p_code: code, p_name: name || "" });
   if (error) throw new Error(error.message.includes("ungültig") ? "Dieser Code ist nicht gültig oder abgelaufen." : error.message);
+  if (data && data.error) throw new Error(data.error === "zu viele Versuche" ? "Zu viele Versuche. Bitte in einer Stunde noch einmal." : data.error === "Code bereits verwendet" ? "Dieser Code wurde schon verwendet." : "Dieser Code ist nicht gültig oder abgelaufen.");
   localStorage.setItem("hw.pid", data.property_id);
   return data;
 }
@@ -121,7 +122,8 @@ export async function createProperty(kind, f, S) {
   return pid;
 }
 export async function createInvite(role, name, unitIds) {
-  const code = "HM-" + Math.random().toString(36).slice(2, 7).toUpperCase();
+  const AL = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const a = new Uint32Array(10); crypto.getRandomValues(a);
+  const r = [...a].map((x) => AL[x % AL.length]).join(""); const code = `HM-${r.slice(0, 5)}-${r.slice(5)}`;
   const { error } = await sb.from("invites").insert({ code, property_id: ctx.pid, role, name: name || "", created_by: ctx.user.id, ...(unitIds && unitIds.length ? { unit_ids: unitIds } : {}) });
   if (error) throw error;
   return code;
@@ -528,4 +530,17 @@ export async function solarFetch(args) {
   if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); }
   if (data?.error) throw new Error(data.error);
   return data.months || {};
+}
+
+// ---------- Widerruf und Kündigung (§ 356a, § 312k BGB): ohne Anmeldung möglich ----------
+export async function contractRequest(kind, f) {
+  const at = new Date();
+  const row = { kind, name: String(f.name || "").trim(), email: String(f.email || "").trim(), contract: String(f.contract || "").trim(), note: String(f.note || "").trim(), when_wanted: f.when || null };
+  if (!row.name || !/.+@.+\..+/.test(row.email)) throw new Error("Bitte Name und E-Mail-Adresse angeben.");
+  if (configured) {
+    const { data, error } = await sb.rpc("contract_request", { p: row });
+    if (error) throw new Error("Senden hat nicht geklappt. Bitte noch einmal versuchen.");
+    return { ...row, id: data.id, at: data.at };
+  }
+  return { ...row, id: "vorschau", at: at.toISOString() };
 }
