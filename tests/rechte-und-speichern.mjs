@@ -233,4 +233,14 @@ ok(S.units.find((x) => x.id === "a1").tenancies.find((x) => x.name === "Herr Vog
 UID = users.T; await BE.currentUser();
 r = await BE.load();
 ok(r.S.damages.find((d) => d.id === "bkw1")?.bkw?.decision?.ok === true, "Mieter sieht die Genehmigung");
+// 11) Zweite Person in der Verwaltung einladen
+UID = users.L; await BE.currentUser(); await BE.load();
+const mcode = await BE.createInvite("manager", "Frau Kranz");
+await pool.query("insert into auth.users(id,email) values ('55555555-5555-5555-5555-555555555555','m@x.de') on conflict do nothing");
+UID = "55555555-5555-5555-5555-555555555555"; await BE.currentUser();
+await BE.acceptCode(mcode, "Frau Kranz");
+r = await BE.load();
+ok(r.S.role === "landlord" && r.S.units.length >= 3, "Eingeladene Verwaltung sieht alles wie der Vermieter");
+const mem = await BE.listMembers();
+ok(mem.some((m) => m.role === "manager" && m.name === "Frau Kranz"), "Zugangsliste zeigt die neue Verwaltung");
 await pool.end();

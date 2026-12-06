@@ -142,5 +142,20 @@ for (const d of demos) {
   console.log("VORJAHR:", i >= 0 ? tx.slice(i, i + 260) : "fehlt"); if (i < 0 || !/Größte Änderungen/.test(tx)) errs.push("Vorjahresvergleich fehlt"); await w.close();
 }
 
+// Personen und Rollen: Team einladen, Hausmeister-Aufgabe vergeben
+{
+  await p.evaluate(() => { localStorage.clear(); }); await p.goto(url); await p.waitForTimeout(400);
+  await p.$eval('[data-ademo="landlord"]', (e) => e.click()); await p.waitForTimeout(300);
+  await p.evaluate(() => (location.hash = "#v-tenants")); await p.waitForTimeout(150);
+  if (!/Wer macht was/.test(await p.$eval("#view", (v) => v.innerText))) errs.push("Personen: Übersicht fehlt");
+  await p.click('button[data-open="v-tenants|__team"]:not(.srow)'); await p.waitForTimeout(150);
+  await p.fill('#f-teaminv [name="name"]', "Frau Kranz"); await p.selectOption('#f-teaminv [name="role"]', "manager"); await p.click('#f-teaminv button[type="submit"]'); await p.waitForTimeout(200);
+  const tv = await p.$eval("#view", (v) => v.innerText); console.log("TEAM:", (tv.match(/Code für .{0,80}/) || ["fehlt"])[0]);
+  if (!/Code für Frau Kranz \(Verwaltung\)/.test(tv)) errs.push("Team: Einladungscode fehlt");
+  await p.click('[data-tasknew="__janitor"]'); await p.waitForTimeout(200);
+  const sel = await p.$eval('#f-assign [name="unit"]', (s) => s.value).catch(() => "keins");
+  console.log("Aufgabe vergeben, vorausgewählt:", sel); if (sel !== "__janitor") errs.push("Aufgabe: Hausmeister nicht vorausgewählt");
+}
+
 console.log("ERRORS:", errs.length ? errs.join("\n") : "none");
 await b.close();

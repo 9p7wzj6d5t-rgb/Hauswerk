@@ -33,7 +33,7 @@ const ctx = {
   channel: null,
   lastLocalWrite: 0,
 };
-export const info = () => ({ mode: ctx.mode, pid: ctx.pid, kind: ctx.kind, role: ctx.memberRole, email: ctx.user?.email || "" });
+export const info = () => ({ mode: ctx.mode, pid: ctx.pid, kind: ctx.kind, role: ctx.memberRole, email: ctx.user?.email || "", uid: ctx.user?.id || "" });
 const isAdmin = () => ctx.memberRole === "owner" || ctx.memberRole === "manager";
 
 // ---------- Anmeldung ----------

@@ -11,6 +11,7 @@ const fmtD=s=>s?D(s).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",y
 const fmtDay=s=>D(s).toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"short"});
 const fmtT=ts=>new Date(ts).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
 const eur=n=>(Number(n)||0).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
+const eur0=n=>(Number(n)||0).toLocaleString("de-DE",{style:"currency",currency:"EUR",maximumFractionDigits:0});
 const num=(n,d=0)=>(Number(n)||0).toLocaleString("de-DE",{maximumFractionDigits:d,minimumFractionDigits:d});
 const mondayOf=s=>{const x=D(s);const wd=(x.getDay()+6)%7;x.setDate(x.getDate()-wd);return iso(x)};
 const weekNo=s=>{const d=D(s);d.setDate(d.getDate()+3-(d.getDay()+6)%7);const w1=new Date(d.getFullYear(),0,4);return 1+Math.round(((d-w1)/864e5-3+(w1.getDay()+6)%7)/7)};
@@ -286,7 +287,7 @@ const ICONS={
   more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'};
 const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
 const NAV={
-  landlord:[["v-start","Übersicht","home"],["v-units","Wohnungen","units"],["v-tenants","Mieter","people"],["v-msg","Nachrichten","chat"],["v-dmg","Schäden","damage"],["v-tasks","Aufgaben","check"],["v-clean","Reinigung","clean"],["v-waste","Müll","waste"],["v-sos","Notdienste","sos"],["v-meter","Zähler","meter"],["v-nk","Nebenkosten","euro"],["v-fin","Finanzen","bank"],["v-solar","Solar","sun"],["v-craft","Handwerker","craft"],["v-set","Einstellungen","gear"]],
+  landlord:[["v-start","Übersicht","home"],["v-units","Wohnungen","units"],["v-tenants","Personen","people"],["v-msg","Nachrichten","chat"],["v-dmg","Schäden","damage"],["v-tasks","Aufgaben","check"],["v-clean","Reinigung","clean"],["v-waste","Müll","waste"],["v-sos","Notdienste","sos"],["v-meter","Zähler","meter"],["v-nk","Nebenkosten","euro"],["v-fin","Finanzen","bank"],["v-solar","Solar","sun"],["v-craft","Handwerker","craft"],["v-set","Einstellungen","gear"]],
   owner:[["o-start","Übersicht","home"],["o-strom","Stromkreise","bolt"],["o-plans","Pläne","map"],["o-tasks","Wartung","bell"],["o-meter","Zähler","meter"],["o-solar","Solar","sun"],["o-docs","Verträge","shield"],["o-waste","Müll","waste"],["o-sos","Notdienste","sos"],["o-craft","Handwerker","craft"],["o-set","Einstellungen","gear"]],
   janitor:[["h-start","Übersicht","home"],["h-tasks","Offene Aufgaben","check"],["h-report","Berichte","units"],["h-house","Hausinfos","house"],["h-set","Einstellungen","gear"]],
   tenant:[["t-start","Start","home"],["t-tasks","Aufgaben","check"],["t-flat","Meine Wohnung","flat"],["t-dmg","Meldungen","damage"],["t-meter","Zähler","meter"],["t-msg","Nachrichten","chat"],["t-house","Haus","house"],["t-set","Einstellungen","gear"]]};
@@ -310,7 +311,7 @@ V["v-start"]=()=>{
     <a class="kpi kbtn" href="#v-units"><span class="l">Wohnungen</span><span class="v">${occ}/${S.units.length}</span><span class="s">vermietet</span></a>
     <button type="button" class="kpi kbtn" data-sheet="ll-dmg"><span class="l">Offene Schäden</span><span class="v ${open.length?"warn":"ok"}">${open.length}</span><span class="s">${open.filter(d=>d.urgency==="dringend").length} dringend <span class="go">›</span></span></button>
     <button type="button" class="kpi kbtn" data-sheet="ll-msg"><span class="l">Neue Nachrichten</span><span class="v ${unread?"warn":""}">${unread}</span><span class="s">von Mietern <span class="go">›</span></span></button>
-    <div class="kpi"><span class="l">Mieteinnahmen</span><span class="v">${eur(S.units.reduce((s,u)=>s+(u.tenant&&u.lease?u.lease.cold:0),0))}</span><span class="s">kalt pro Monat</span></div>
+    <div class="kpi"><span class="l">Mieteinnahmen</span><span class="v">${eur0(S.units.reduce((s,u)=>s+(u.tenant&&u.lease?u.lease.cold:0),0))}</span><span class="s">kalt pro Monat</span></div>
   </div>
   <div class="cols">
     <section class="box"><div class="row spread"><h3>Offene Schäden</h3><a class="btn" href="#v-dmg">Alle</a></div><div class="list">${open.map(d=>`<div class="item clickable" data-open="v-dmg|${d.id}" tabindex="0" role="button"><span class="dot ${d.urgency==="dringend"?"p-bad":"p-warn"}"></span><div><div class="t">${esc(d.title)}</div><div class="d">${esc(unitById(d.unit)?.name)} · ${esc(fmtT(d.at))}</div></div><span class="pill ${statusCls(d.status)}">${esc(d.status)}</span></div>`).join("")||'<p class="muted small">Keine offenen Schäden.</p>'}</div></section>
@@ -451,9 +452,10 @@ V["v-meter"]=()=>{
   const sel=all.find(x=>x.m.id===state.meterId)||all[0];const y=new Date().getFullYear();
   return `<h2>Zähler</h2>
   <section class="box"><div class="row spread"><h3>Alle Zähler</h3><div class="row"><button type="button" id="req-read">Ablesung bei allen Mietern anfordern</button><button type="button" id="heatsend">Verbrauchsinformation ${esc(ymLabel(prevYm(today().slice(0,7))))} senden</button></div></div>${(S.heatInfoSent||{})[prevYm(today().slice(0,7))]?`<p class="small muted" style="margin:0">Verbrauchsinformation für ${esc(ymLabel(prevYm(today().slice(0,7))))} gesendet am ${fmtD(S.heatInfoSent[prevYm(today().slice(0,7))])} (Pflicht bei fernablesbaren Zählern, § 6a HeizkostenV).</p>`:""}
-  <div class="tbl"><table><thead><tr><th>Wohnung</th><th>Zähler</th><th>Nummer</th><th class="num">Letzter Stand</th><th>Datum</th><th class="num">Verbrauch ${y-1}</th><th></th></tr></thead><tbody>
-  ${all.map(({u,m})=>{const r=m.readings.at(-1)||{v:0,d:"",by:"noch kein Stand"};return `<tr><td><b>${esc(u?u.name:"Haus")}</b></td><td>${esc(m.type)}</td><td class="mono">${esc(m.no)}</td><td class="num">${num(r.v,1)} ${esc(m.unit)}</td><td>${fmtD(r.d)}<br><span class="small muted">${esc(r.by)}</span></td><td class="num">${num(yearTotal(m,y-1))} ${esc(m.unit)}</td><td><button type="button" data-msel="${m.id}">Grafik</button></td></tr>`}).join("")}
-  </tbody></table></div></section>
+  ${(()=>{const tabs=[...houses(),...(S.houseMeters.length?["Haus"]:[])];const MH=tabs.includes(state.mh)?state.mh:tabs[0];
+    const rows=MH==="Haus"?S.houseMeters.map(m=>({u:null,m})):sortUnits(S.units.filter(u=>u.hnr===MH&&!u.pseudo)).flatMap(u=>u.meters.map(m=>({u,m})));
+    return `${tabs.length>1?`<div class="seg tabs">${tabs.map(h=>`<button type="button" data-mh="${esc(h)}" aria-pressed="${h===MH}">${h==="Haus"?"Gemeinschaft":esc(street())+" "+esc(h)}</button>`).join("")}</div>`:""}
+    <div class="slist">${rows.map(({u,m})=>{const r=m.readings.at(-1);const old=!r||D(today())-D(r.d)>45*864e5;return `<button type="button" class="srow" data-msel="${m.id}" aria-pressed="${sel&&sel.m.id===m.id}"><span class="dot ${old?"p-warn":"p-ok"}"></span><span class="sm"><b>${esc(u?short(u):"Haus")} · ${esc(m.type)}</b><span>${r?`${num(r.v,1)} ${esc(m.unit)} am ${fmtD(r.d)}`:"noch kein Stand"} · ${y-1}: ${num(yearTotal(m,y-1))} ${esc(m.unit)}</span></span><span></span><span class="go">›</span></button>`}).join("")||'<p class="muted small" style="margin:0">Keine Zähler.</p>'}</div>`;})()}</section>
   ${sel?`<section class="box" id="chartbox"><h3>${esc(sel.u?sel.u.name:"Haus")} · ${esc(sel.m.type)}</h3>${chart(sel.m)}</section>`:""}<section class="box"><h3>Gemeinschaftszähler</h3>${(()=>{state.unit=null;return meterForms(S.houseMeters);})()}<p class="small muted" style="margin:0">Zähler einzelner Wohnungen legst du in der Wohnung unter Zähler an.</p></section>`;
 };
 V["v-craft"]=()=>{
@@ -500,6 +502,7 @@ V["v-tenants"]=()=>{
       <button class="primary" type="submit">Anlegen und einladen</button></form>
       <p class="small muted" style="margin:0">Der Mieter bekommt per E-Mail einen Zugangscode. Er sieht nur seine Wohnung und Aushänge seines Hauses.</p>`
       :'<p style="margin:0">Alle Wohnungen sind vermietet. Trage zuerst bei einem Mieter den Auszug ein, dann wird die Wohnung frei.</p>'}</section>`;}
+  if(oid==="__team")return teamView();
   if(oid){const t=S.tenants.find(x=>x.id===oid);if(t){const u=unitById(t.unit);const tc=u&&(u.tenancies||[]).find(x=>x.tenant===t.id);const st=state.tdel===t.id?"del":state.tout===t.id?"out":"";
     return `${backBar("Alle Mieter")}<div><div class="eyebrow">${t.active?"Aktueller Mieter":"Ehemaliger Mieter"} · ${esc(street())} ${esc(u?.hnr||"")} · ${esc(short(u))}</div><h2>${esc(t.name)}</h2></div>
     ${inviteBox(t)}<section class="box"><h3>Daten</h3><form class="add" id="f-editt" data-id="${t.id}" style="border:0;padding:0">
@@ -523,7 +526,7 @@ V["v-tenants"]=()=>{
   const houseSec=h=>{const us=S.units.filter(u=>u.hnr===h).sort((a,b)=>floorOrd(a)-floorOrd(b)||a.name.localeCompare(b.name,"de"));const occ=us.filter(u=>u.tenant).length;const rent=us.reduce((s,u)=>s+(u.tenant&&u.lease?u.lease.cold:0),0);
     return `<section class="hsec" data-hsec="${esc(h)}"><div class="hhead"><div class="hstreet">${esc(street())} <b>${esc(h)}</b></div><div class="hmeta"><span><b>${occ}</b> von ${us.length} vermietet</span>${us.length-occ?`<span class="warnc"><b>${us.length-occ}</b> frei</span>`:""}<span><b>${eur(rent)}</b> kalt/Monat</span></div></div>
       <div class="ttable"><div class="thead"><span>Lage</span><span>Mieter</span><span>Miete</span><span>Hinweise</span><span></span></div>${us.map(tr).join("")}</div></section>`;};
-  return `<div class="row spread"><h2>Mieter</h2><button type="button" class="primary" data-open="v-tenants|__new">+ Neuen Mieter anlegen</button></div>
+  return `<h2>Personen</h2>${teamSummary()}<h3 style="margin:8px 0 0">Mieter</h3>
   <div class="kpis k3"><div class="kpi"><span class="l">Aktive Mieter</span><span class="v">${act.length}</span></div><div class="kpi"><span class="l">Freie Wohnungen</span><span class="v ${S.units.some(u=>!u.tenant)?"warn":"ok"}">${S.units.filter(u=>!u.tenant).length}</span></div><div class="kpi"><span class="l">Ehemalige</span><span class="v">${past.length}</span></div></div>
   <input id="tq" type="search" placeholder="Mieter oder Wohnung suchen" value="${esc(state.tq||"")}" autocomplete="off" class="bigsearch">
   ${houses().map(houseSec).join("")}
@@ -793,7 +796,7 @@ V["v-tasks"]=()=>{
     <div class="seg tabs">${tplNames.map(n=>`<button type="button" data-tpl="${esc(n)}" aria-pressed="${(state.tpl||tplNames[0])===n}">${esc(n)}</button>`).join("")}</div>
     <form class="add" id="f-assign" style="border:0;padding:0">
       <label style="flex:2 1 240px">Aufgabe<input name="title" required value="${esc(state.tpl&&state.tpl!=="Sonstiges"?state.tpl:state.tpl==="Sonstiges"?"":tplNames[0])}" placeholder="z. B. Dachbodenfenster schließen"></label>
-      <label style="flex:1 1 200px">Wer?<select name="unit"><option value="__janitor">Hausmeister (${esc(S.janitor.name)})</option><option value="__all">Alle Wohnungen (alle Häuser)</option><option value="__rot">Reihum (jede Runde eine andere)</option>${unitOptions(true)}</select></label>
+      <label style="flex:1 1 200px">Wer?<select name="unit"><option value="__janitor" ${state.taskFor==="__janitor"?"selected":""}>Hausmeister (${esc(S.janitor.name)})</option><option value="__all">Alle Wohnungen (alle Häuser)</option><option value="__rot">Reihum (jede Runde eine andere)</option>${unitOptions(true).replace(state.taskFor&&state.taskFor!=="__janitor"?`value="${state.taskFor}"`:"\u0000",m=>m+" selected")}</select></label>
       <label style="flex:0 1 170px">Fällig bis<input name="due" type="date" required value="${addDays(today(),14)}"></label>
       <label style="flex:0 1 170px">Wiederholen<select name="repeat">${Object.entries(REPEAT).map(([k,v])=>`<option value="${k}" ${Number(k)===tpl.repeat?"selected":""}>${v}</option>`).join("")}</select></label>
       <label style="flex:1 1 100%">Checkliste (eine Zeile pro Punkt)<textarea name="items" rows="${Math.max(3,tpl.items.length)}" placeholder="Was soll geprüft werden?">${esc(tpl.items.join("\n"))}</textarea></label>
@@ -975,13 +978,14 @@ V["t-flat"]=()=>{
     <div class="list">${u.docs.filter(d=>{const my=(u.tenancies||[]).find(t=>t.tenant===S.tenantView);return d.scope!=="tenancy"||!my||d.d>=addDays(my.from,-60)}).map(d=>`<div class="item" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="docic">${icon("units")}</span><div><div class="t">${esc(d.t)}</div><div class="d">${fmtD(d.d)}</div></div>${d.pp?`<button type="button" data-ppopen="${d.pp}">Öffnen</button>`:`<button type="button" data-file="${esc(d.file||"")}">Öffnen</button>`}</div>`).join("")}</div>
     <p class="small muted" style="margin:0">Nur zum Lesen. Änderungen am Vertrag laufen über deinen Vermieter.</p></section>
   ${tenantReports(u)}
-  <section class="box"><div class="row spread"><h3>Balkonkraftwerk</h3><button type="button" id="bkwbtn">${state.bkwNew?"Abbrechen":"Anmelden"}</button></div><p class="small muted" style="margin:0">${(()=>{const b=S.damages.filter(d=>d.unit===u.id&&d.kind==="bkw")[0];return b?(b.bkw?.decision?(b.bkw.decision.ok?"Dein Balkonkraftwerk ist genehmigt. Die Erlaubnis findest du oben bei den Dokumenten.":"Dein letzter Antrag wurde abgelehnt. Du kannst einen neuen stellen."):"Dein Antrag liegt beim Vermieter."):"Du willst Strom vom Balkon? Stell hier den Antrag. Der Vermieter muss ihn in der Regel erlauben.";})()}</p></section>
+  <section class="box"><h3>Anträge und Umzug</h3><div class="slist">
+    <button type="button" class="srow" id="bkwbtn"><span class="dot ${(()=>{const b=S.damages.find(d=>d.unit===u.id&&d.kind==="bkw");return !b?"p-mute":b.bkw?.decision?.ok?"p-ok":"p-warn";})()}"></span><span class="sm"><b>Balkonkraftwerk</b><span>${(()=>{const b=S.damages.find(d=>d.unit===u.id&&d.kind==="bkw");return b?(b.bkw?.decision?(b.bkw.decision.ok?"Genehmigt, Erlaubnis bei den Dokumenten":"Abgelehnt, neuer Antrag möglich"):"Antrag liegt beim Vermieter"):"Antrag stellen, meist muss der Vermieter zustimmen";})()}</span></span><span></span><span class="go">${state.bkwNew?"×":"›"}</span></button>
+    <details class="srowd"><summary class="srow"><span class="dot p-mute"></span><span class="sm"><b>Umzug</b><span>Checkliste für deinen Auszug</span></span><span></span><span class="go">›</span></summary><ol class="small">${moveChecklist(u,"Auszug").map(x=>`<li>${esc(x)}</li>`).join("")}</ol></details></div></section>
   ${state.bkwNew?bkwForm():""}
-  <section class="box"><h3>Umzug</h3><details><summary class="small">Checkliste für deinen Auszug</summary><ol class="small">${moveChecklist(u,"Auszug").map(x=>`<li>${esc(x)}</li>`).join("")}</ol></details></section>
   <section class="box"><h3>Wohnungsakte</h3>${lifeHtml(u,true)}</section>
-  <section class="box"><h3>Sicherungen deiner Wohnung</h3><div class="ftbl"><table class="keep"><thead><tr><th class="c-no">Nr.</th><th class="c-rt">Typ</th><th>Stromkreis</th></tr></thead><tbody>${u.circuits.map(c=>`<tr class="${c.fi?"isfi":""}"><td class="c-no">${esc(c.no)}</td><td class="c-rt">${esc(c.rating)}</td><td>${c.fi?'<span class="pill p-warn">FI-Schalter</span> ':""}${esc(c.label)}</td></tr>`).join("")}</tbody></table></div>
-    <p class="small muted" style="margin:0">Der Sicherungskasten ist im Flur neben der Wohnungstür.</p></section>
-  <section class="box"><h3>Ausstattung</h3><div class="list">${u.devices.map(d=>`<div class="item" style="grid-template-columns:minmax(0,1fr)"><div><div class="t">${esc(d.name)}</div><div class="d">${esc(d.info)}</div></div></div>`).join("")}</div></section>
+  <section class="box"><details><summary><h3 style="display:inline">Sicherungen deiner Wohnung</h3></summary><div class="ftbl"><table class="keep"><thead><tr><th class="c-no">Nr.</th><th class="c-rt">Typ</th><th>Stromkreis</th></tr></thead><tbody>${u.circuits.map(c=>`<tr class="${c.fi?"isfi":""}"><td class="c-no">${esc(c.no)}</td><td class="c-rt">${esc(c.rating)}</td><td>${c.fi?'<span class="pill p-warn">FI-Schalter</span> ':""}${esc(c.label)}</td></tr>`).join("")}</tbody></table></div>
+    <p class="small muted" style="margin:0">Der Sicherungskasten ist im Flur neben der Wohnungstür.</p></details></section>
+  <section class="box"><details><summary><h3 style="display:inline">Ausstattung</h3></summary><div class="list">${u.devices.map(d=>`<div class="item" style="grid-template-columns:minmax(0,1fr)"><div><div class="t">${esc(d.name)}</div><div class="d">${esc(d.info)}</div></div></div>`).join("")}</div></details></section>
   <section class="box sosbox"><h3>Notfall</h3><div class="sosgrid">${S.emerg.general.map(g=>`<div class="sos"><span>${esc(g.label)}</span>${tel(g.phone)}</div>`).join("")}</div>
     <div class="list">${S.emerg.utilities.filter(u=>u.tenant).map(u=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">Störung ${esc(u.kind)}</div><div class="d">${esc(u.org)}</div></div>${tel(u.phone)}</div>`).join("")}
     ${em.filter(c=>S.emerg.tenantCraft[c.id]).map(c=>{const a=S.emerg.avail[c.id];return `<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(c.trade)}</div><div class="d">${esc(c.company)}${a?" · "+(a.now?"jetzt erreichbar":"nicht erreichbar, "+esc(a.until)):""}</div></div>${tel(c.emergency)}</div>`}).join("")}</div>
@@ -1076,7 +1080,7 @@ function fd(f){return Object.fromEntries(new FormData(f).entries())}
 function on(sel,ev,fn){document.querySelectorAll(sel).forEach(el=>el.addEventListener(ev,e=>fn(e,el)));}
 function setRole(v){ if(v==="landlord"||v==="owner"||v==="janitor"){S.role=v;} else {S.role="tenant";S.tenantView=v;} state.unit=null;state.mscan=null;save(); location.hash=""; render(); scrollTo(0,0); }
 function wire(){
-  wirePP();wireExtra();wireNK();wireFin();wireImp();wireSolar();wirePflicht();wireOp();wireMieter();
+  wirePP();wireExtra();wireNK();wireFin();wireImp();wireSolar();wirePflicht();wireOp();wireMieter();wireTeam();
   on("[data-unit]","click",(e,b)=>{state.unit=b.dataset.unit;state.unitTab="akte";state.lf="";render();});
   on("#back","click",()=>{state.unit=null;render();});
   on("[data-utab]","click",(e,b)=>{state.unitTab=b.dataset.utab;render();});
@@ -1085,6 +1089,7 @@ function wire(){
   on("#f-invite","submit",(e,f)=>{e.preventDefault();const d=fd(f);const u=unitById(state.unit);const code="HW-"+Math.random().toString(36).slice(2,6).toUpperCase();const t={id:"t"+uid(),name:d.name,email:d.email,unit:u.id,code,active:true};
     change(()=>{S.tenants.push(t);u.tenant=t.id;u.lease={cold:620,nk:190,deposit:1860,start:today(),notice:"3 Monate",type:"Standard",next:"",nextText:""};u.tenancies=u.tenancies||[];u.tenancies.push({tenant:t.id,name:t.name,from:today(),to:""});S.unitLog.unshift({id:uid(),unit:u.id,date:today(),kind:"Übergabe",title:`Einzug ${t.name}`,text:"Zugang eingerichtet.",by:"Vermieter"});u.docs.push({t:"Mietvertrag",d:today(),scope:"tenancy"});});toast(`Einladung an ${d.email} verschickt. Code ${code}.`);});
   on("[data-chart]","click",(e,b)=>{const [u,m]=b.dataset.chart.split("|");state.meterId=m;location.hash="v-meter";});
+  on("[data-mh]","click",(e,b)=>{state.mh=b.dataset.mh;render();});
   on("[data-msel]","click",(e,b)=>{state.meterId=b.dataset.msel;render();$("#chartbox")?.scrollIntoView({behavior:"smooth"});});
   on("[data-tm]","click",(e,b)=>{state.meterId=b.dataset.tm;render();});
   on("#f-notice","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>S.notices.unshift({id:uid(),title:d.title,body:d.body,date:d.date||"",hnr:d.hnr||"",at:Date.now()}));toast(`Aushang an ${occupied(d.hnr||undefined).length} Wohnungen gesendet.`);});
@@ -1360,10 +1365,7 @@ function settingsView(){const adm=S.role==="landlord"||S.role==="owner";const h=
     <label style="flex:2 1 240px">Straße<input name="street" required value="${esc(h.street||"")}"></label>
     <label style="flex:0 1 110px">PLZ<input name="postcode" value="${esc(h.postcode||"")}"></label><label style="flex:1 1 160px">Ort<input name="town" value="${esc(h.town||h.city||"")}"></label>
     <button type="submit">Speichern</button></form></section>`:""}
-  ${S.role==="landlord"&&hasMod("hausmeister")?`<section class="box"><h3>Hausmeister</h3><form class="add" id="f-janitor" style="border:0;padding:0">
-    <label style="flex:2 1 200px">Name<input name="name" value="${esc(S.janitor.name||"")}" placeholder="z. B. Herr Becker"></label><label style="flex:2 1 200px">Firma<input name="company" value="${esc(S.janitor.company||"")}"></label><label style="flex:1 1 160px">Telefon<input name="phone" type="tel" value="${esc(S.janitor.phone||"")}"></label><button type="submit">Speichern</button></form>
-    ${isLive()?`<div class="row"><button type="button" class="primary" id="jinv">Einladungscode für Hausmeister erzeugen</button></div>${state.jcode?`<div class="callout">Code für den Hausmeister: <b class="mono">${esc(state.jcode)}</b> (60 Tage gültig). Er wählt in der App „Hausmeister? Hier mit Code anmelden“.<div class="row" style="margin-top:8px"><button type="button" data-copy="${esc(state.jcode)}">Code kopieren</button></div></div>`:""}`:""}</section>`:""}
-  ${adm&&isLive()?`<section class="box"><h3>Zugänge</h3><div class="list">${(sd.members||[]).map(m=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(m.name||"ohne Namen")}</div><div class="d">${esc({owner:"Eigentümer",manager:"Verwaltung",janitor:"Hausmeister"}[m.role])} · seit ${esc(fmtD(String(m.created_at).slice(0,10)))}</div></div>${m.role==="janitor"?`<button type="button" class="ghost" data-rmmember="${m.user_id}">Entfernen</button>`:""}</div>`).join("")||'<p class="small muted">Wird geladen…</p>'}</div><p class="small muted" style="margin:0">Mieter verwaltest du unter Mieter.</p></section>`:""}
+  ${S.role==="landlord"?`<section class="box"><div class="slist"><button type="button" class="srow" data-open="v-tenants|__team"><span class="dot p-ok"></span><span class="sm"><b>Personen und Rollen</b><span>Verwaltung, Hausmeister und Zugänge</span></span><span></span><span class="go">›</span></button></div></section>`:""}
   ${adm?`<section class="box"><div class="row spread"><h3>Abo</h3><span class="pill ${plan==="free"?"p-mute":"p-ok"}">${plan==="free"?"kostenlos":"aktiv"}</span></div>
     ${S.role==="owner"?`<p style="margin:0">Hauswerk für dein Eigenheim ist kostenlos. <b>Eigenheim Plus</b> für ${eur(PRICES.ownerPlusYear)} im Jahr bringt unbegrenzt Fotos und Pläne, Erinnerungen per E-Mail und Export für die Versicherung.</p>`
     :`<p style="margin:0">Die erste Wohnung ist kostenlos. Jede weitere kostet ${eur(PRICES.unitYear)} im Monat bei jährlicher Zahlung oder ${eur(PRICES.unitMonth)} bei monatlicher Zahlung (monatlich ab ${eur(PRICES.monthMin)} je Rechnung, sonst jährlich). Neue Häuser testen 30 Tage alles kostenlos. Ab ${PRICES.bulkFrom} Wohnungen kostet jede ${eur(PRICES.bulkYear)} (mindestens ${eur(PRICES.bulkMin)} im Monat). Mieter und Hausmeister zahlen nie etwas.</p>
@@ -1386,7 +1388,7 @@ function wireExtra(){
   on("#f-house","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>{Object.assign(S.house,{name:d.name.trim(),street:d.street.trim(),postcode:d.postcode.trim(),town:d.town.trim(),city:`${d.postcode.trim()} ${d.town.trim()}`.trim()});if(S.role==="owner"){S.home.name=d.name.trim();S.home.city=S.house.city;}});toast("Gespeichert.");});
   on("#f-janitor","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>Object.assign(S.janitor,{name:d.name.trim(),company:d.company.trim(),phone:d.phone.trim()}));toast("Gespeichert.");});
   on("#jinv","click",async()=>{try{state.jcode=await BE.createInvite("janitor",S.janitor.name||"");render();}catch(e){toast("Das hat nicht geklappt: "+e.message);}});
-  on("[data-rmmember]","click",async(e,b)=>{try{await BE.removeMember(b.dataset.rmmember);state.setData=null;render();toast("Zugang entfernt.");}catch(err){toast(err.message);}});
+  on("[data-rmmember]","click",async(e,b)=>{try{await BE.removeMember(b.dataset.rmmember);state.setData=null;state.team=null;state.rmAsk=null;render();toast("Zugang entfernt.");}catch(err){toast(err.message);}});
   on("#placesel","change",async(e,s)=>{state.setData=null;await enter(s.value);location.hash="";});
   on("#exportme","click",async()=>{try{const d=await BE.exportData();const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:"application/json"}));a.download="hauswerk-meine-daten.json";a.click();}catch(err){toast(err.message);}});
   on("#delme","click",()=>{state.delme=true;render();});on("#delmeno","click",()=>{state.delme=false;render();});
@@ -1948,6 +1950,43 @@ function wireMieter(){
   on("[data-kform]","submit",(e,f)=>{e.preventDefault();const [uidU,i]=f.dataset.kform.split("|");const u=unitById(uidU);const tc=u.tenancies[Number(i)];const v=fd(f);
     const K={dep:parseAmt(v.dep)||0,int:parseAmt(v.int)||0,nk:parseAmt(v.nk)||0,ded:v.ded||"",d:today()};change(()=>{tc.kaution=K;});openHtml(kautionLetter(u,tc,K));});
   on("[data-movesend]","click",(e,b)=>{const [uidU,kind]=b.dataset.movesend.split("|");const u=unitById(uidU);change(()=>S.messages.push({id:BE.uuid(),unit:u.id,from:"landlord",text:moveMsg(u,kind),at:Date.now(),unreadT:true}));toast("Umzugs-Checkliste an den Mieter gesendet.");});
+}
+
+/* ================= Personen und Rollen: wer ist Mieter, Hausmeister, Verwaltung ================= */
+const ROLE_TXT={owner:"Eigentümer",manager:"Verwaltung",janitor:"Hausmeister"};
+function teamMembers(){
+  if(!isLive())return [{user_id:"me",role:"manager",name:S.session?.name||"Du",self:true},...(S.janitor?.name?[{user_id:"demo-j",role:"janitor",name:S.janitor.name}]:[])];
+  if(!state.team&&!state.teamLoading){state.teamLoading=true;BE.listMembers().then(m=>{state.team=m||[];state.teamLoading=false;render();}).catch(()=>{state.team=[];state.teamLoading=false;});}
+  const me=BE.info().uid;return (state.team||[]).map(m=>({...m,self:m.user_id===me}));}
+function teamSummary(){const ms=teamMembers();const adm=ms.filter(m=>m.role!=="janitor");const jan=S.janitor?.name;
+  const jOpen=(S.assign||[]).filter(a=>a.to==="janitor"&&a.status==="offen").length;const act=S.tenants.filter(t=>t.active);const notIn=act.filter(t=>!t.linked).length;
+  return `<section class="box"><h3>Wer macht was</h3><div class="slist">
+    <button type="button" class="srow" data-open="v-tenants|__team"><span class="dot p-ok"></span><span class="sm"><b>Verwaltung</b><span>${adm.length?esc(adm.map(m=>m.self?"Du":m.name||"ohne Namen").join(", ")):"Du"} · darf alles</span></span><span></span><span class="go">›</span></button>
+    ${hasMod("hausmeister")?`<button type="button" class="srow" data-open="v-tenants|__team"><span class="dot ${jan?"p-ok":"p-warn"}"></span><span class="sm"><b>Hausmeister</b><span>${jan?`${esc(jan)} · ${jOpen} offene Aufgabe${jOpen===1?"":"n"}`:"Noch keiner. Jetzt einladen"}</span></span><span></span><span class="go">›</span></button>`:""}
+    <div class="srow" style="cursor:default"><span class="dot ${notIn?"p-warn":"p-ok"}"></span><span class="sm"><b>Mieter</b><span>${act.length} aktiv${notIn?` · ${notIn} noch nicht in der App`:" · alle in der App"}</span></span><span></span><span></span></div></div>
+    <div class="row"><button type="button" class="primary" data-open="v-tenants|__new">+ Mieter</button><button type="button" data-open="v-tenants|__team">+ Team einladen</button><button type="button" data-tasknew="">Aufgabe vergeben</button></div></section>`;}
+function teamView(){const ms=teamMembers();const jan=S.janitor||{};const jOpen=(S.assign||[]).filter(a=>a.to==="janitor"&&a.status==="offen");const code=state.teamCode;
+  return `${backBar("Alle Personen")}<h2>Team</h2>
+  <section class="box"><h3>Jemanden einladen</h3><form class="add" id="f-teaminv" style="border:0;padding:0">
+    <label style="flex:2 1 200px">Name<input name="name" required placeholder="z. B. Herr Becker"></label>
+    <label style="flex:2 1 220px">Rolle<select name="role">${hasMod("hausmeister")?`<option value="janitor">Hausmeister</option>`:""}<option value="manager">Verwaltung</option></select></label>
+    <button class="primary" type="submit">Code erzeugen</button></form>
+    ${code?`<div class="callout">Code für <b>${esc(code.name)}</b> (${esc(ROLE_TXT[code.role])}): <b class="mono">${esc(code.code)}</b>, 60 Tage gültig. In der App auf „Mit Code anmelden“ tippen.
+      <div class="row" style="margin-top:8px"><button type="button" data-copy="${esc(code.code)}">Code kopieren</button><a class="btn" href="mailto:?subject=${encodeURIComponent("Dein Zugang zu Hauswerk")}&body=${encodeURIComponent(`Hallo ${code.name},\n\ndein Code für Hauswerk: ${code.code}\nIn der App auf „Mit Code anmelden“ tippen und den Code eingeben. Er gilt 60 Tage.`)}">Per E-Mail schicken</a></div></div>`:""}
+    <p class="small muted" style="margin:0">Hausmeister sieht Aufgaben, Schäden und das Haus, aber nicht Finanzen und Nebenkosten. Verwaltung darf alles. Mieter lädst du über „+ Mieter“ ein, weil sie zu einer Wohnung gehören.</p></section>
+  <section class="box"><h3>Zugänge</h3><div class="list">${ms.map(m=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(m.self?"Du":m.name||"ohne Namen")}</div><div class="d">${esc(ROLE_TXT[m.role]||m.role)}${m.created_at?` · seit ${esc(fmtD(String(m.created_at).slice(0,10)))}`:""}</div></div>${!m.self&&m.role!=="owner"?(state.rmAsk===m.user_id?`<div class="row"><button type="button" class="danger" data-rmmember="${esc(m.user_id)}">Ja, entfernen</button><button type="button" data-rmask="">Nein</button></div>`:`<button type="button" class="ghost" data-rmask="${esc(m.user_id)}">Entfernen</button>`):""}</div>`).join("")||'<p class="muted small" style="margin:0">Lädt …</p>'}</div>
+    <p class="small muted" style="margin:0">Rolle ändern: Zugang entfernen und mit der neuen Rolle neu einladen.</p></section>
+  ${hasMod("hausmeister")?`<section class="box"><div class="row spread"><h3>Hausmeister</h3><button type="button" class="primary" data-tasknew="__janitor">Aufgabe geben</button></div>
+    <form class="add" id="f-janitor" style="border:0;padding:0"><label style="flex:2 1 200px">Name<input name="name" value="${esc(jan.name||"")}" placeholder="z. B. Herr Becker"></label><label style="flex:2 1 200px">Firma<input name="company" value="${esc(jan.company||"")}"></label><label style="flex:1 1 160px">Telefon<input name="phone" type="tel" value="${esc(jan.phone||"")}"></label><button type="submit">Speichern</button></form>
+    <div class="slist">${jOpen.map(a=>`<button type="button" class="srow" data-open="v-tasks|${a.id}"><span class="dot ${daysUntil(a.due)<0?"p-bad":"p-warn"}"></span><span class="sm"><b>${esc(a.title)}</b><span>fällig ${fmtD(a.due)}</span></span><span></span><span class="go">›</span></button>`).join("")||'<p class="muted small" style="margin:0">Keine offenen Aufgaben.</p>'}</div></section>`:""}`;}
+function wireTeam(){
+  on("#f-teaminv","submit",async(e,f)=>{e.preventDefault();const d=fd(f);const name=d.name.trim();
+    try{const code=isLive()?await BE.createInvite(d.role,name):"HM-DEMO"+Math.floor(Math.random()*90+10);
+      if(d.role==="janitor"&&!S.janitor?.name)change(()=>{S.janitor=Object.assign(S.janitor||{},{name});});
+      state.teamCode={code,name,role:d.role};state.team=null;render();if(!isLive())toast("In der Demo ist der Code nur zum Ansehen.");}
+    catch(err){toast("Das hat nicht geklappt: "+err.message);}});
+  on("[data-rmask]","click",(e,b)=>{state.rmAsk=b.dataset.rmask||null;render();});
+  on("[data-tasknew]","click",(e,b)=>{state.vt="neu";state.taskFor=b.dataset.tasknew||"";state.only=null;state.rep=null;if(location.hash==="#v-tasks")render();else location.hash="v-tasks";});
 }
 
 S=blank();
