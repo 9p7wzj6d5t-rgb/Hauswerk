@@ -266,7 +266,13 @@ function chart(m){
 
 /* ---------------- capabilities ---------------- */
 let sampleP=null;const getSample=()=>sampleP||(sampleP=Promise.resolve(window.claude?.use?.("sample")).catch(()=>null));
-async function shrink(file,max=1800){try{const bmp=await createImageBitmap(file);const s=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement("canvas");c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(b=>r(b||file),"image/jpeg",.85));}catch(e){return file}}
+// Eigenes Logo: klein als PNG, ohne "data:"-Präfix gespeichert, damit es direkt in Briefe eingebettet werden kann.
+function logoSrc(){const l=S.house&&S.house.logo||"";return typeof l==="string"&&/^img64:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(l)?"data:"+l.slice(6):"";}
+function brand(html){const s=logoSrc();if(!s||S.role!=="landlord"&&S.role!=="manager"||typeof html!=="string")return html;const img=`<img src="${s}" alt="" style="max-height:56px;max-width:220px;display:block;margin:0 0 10px auto">`;
+  if(html.includes('<div class="pg">'))return html.split('<div class="pg">').join('<div class="pg">'+img);return html.replace(/<body([^>]*)>/i,(m)=>m+img);}
+function b64html(html){return btoa(unescape(encodeURIComponent(brand(html))));}
+async function logoFrom(file){try{const bmp=await createImageBitmap(file);const s=Math.min(1,320/bmp.width,120/bmp.height);const c=document.createElement("canvas");c.width=Math.max(1,Math.round(bmp.width*s));c.height=Math.max(1,Math.round(bmp.height*s));c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);const d=c.toDataURL("image/png");return d.length<200000?"img64:"+d.slice(5):"";}catch(e){return ""}}
+async function shrink(file,max=1800){try{const bmp=await createImageBitmap(file);const s=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement("canvas");c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(b=>r(b||file),"image/jpeg",.8));}catch(e){return file}}
 
 /* ---------------- navigation ---------------- */
 const ICONS={
@@ -488,6 +494,7 @@ V["v-craft"]=()=>{
 /* ---------- tenant management ---------- */
 function endTenancy(t,date){const u=unitById(t.unit);t.active=false;t.out=date;if(!u)return;const tc=(u.tenancies||[]).find(x=>x.tenant===t.id&&!x.to);if(tc){tc.to=date;tc.lease=u.lease?{cold:u.lease.cold,nk:u.lease.nk,deposit:u.lease.deposit}:null;}
   S.unitLog.unshift({id:uid(),unit:u.id,date,kind:"Übergabe",title:`Auszug ${t.name}`,text:"Zugang beendet. Daten der Wohnung bleiben in der Lebensakte.",by:"Vermieter"});if(u.tenant===t.id){u.tenant=null;u.lease=null;}}
+function delDue(t){const o=t&&!t.active&&t.out;return o&&/^\d{4}/.test(o)?(Number(o.slice(0,4))+3)+"-12-31":"";}
 function deleteTenant(t){const u=unitById(t.unit);const old=t.name;const anon="Ehemalige Mietpartei (gelöscht)";
   if(t.active) endTenancy(t,today());
   if(u){(u.tenancies||[]).forEach(x=>{if(x.tenant===t.id){x.name=anon;x.tenant=null;x.deleted=true;}});
@@ -528,7 +535,7 @@ V["v-tenants"]=()=>{
     ${t.active?`<section class="box"><h3>Auszug</h3>${st==="out"?`<form class="add" id="f-out" data-id="${t.id}" style="border:0;padding:0"><label style="flex:0 1 200px">Auszug am<input name="date" type="date" required value="${today()}"></label><button class="primary" type="submit">Auszug eintragen</button><button type="button" data-tcancel>Abbrechen</button></form><p class="small muted" style="margin:0">Der Zugang endet, die Wohnung wird frei. Alles bleibt in der Lebensakte der Wohnung. Tipp: Vorher das <button type="button" class="mini" data-ppstart="${u?.id}|Auszug">Übergabeprotokoll Auszug</button> machen.</p>`
       :`<div class="row"><button type="button" data-tout="${t.id}">Auszug eintragen</button><span class="small muted">Beendet den Zugang, Daten bleiben erhalten.</span></div>`}</section>`:""}
     <section class="box dangerbox"><h3>Mieter löschen</h3>${st==="del"?`<p style="margin:0"><b>${esc(t.name)} wirklich löschen?</b></p><ul class="small" style="margin:0;padding-left:1.2em"><li>Gelöscht werden: Name, Kontaktdaten, Zugang, Nachrichten und persönliche Dokumente dieser Mietzeit.</li><li>Erhalten bleiben in der Lebensakte, ohne Namen: Reparaturen, Schäden, Prüfungen und Zählerstände.</li>${t.active?"<li>Die Wohnung wird dadurch frei.</li>":""}</ul><div class="row"><button type="button" class="danger" data-tdelok="${t.id}">Endgültig löschen</button><button type="button" data-tcancel>Abbrechen</button></div>`
-      :`<div class="row"><button type="button" class="ghost" data-tdel="${t.id}">Mieter löschen</button><span class="small muted">Für falsch angelegte Mieter oder wenn die Aufbewahrungsfrist nach dem Auszug abgelaufen ist.</span></div>`}</section>`;}}
+      :`<div class="row"><button type="button" class="ghost" data-tdel="${t.id}">Mieter löschen</button><span class="small muted">${delDue(t)?(delDue(t)<today()?"Die Aufbewahrungsfrist ist abgelaufen. Bitte löschen.":"Löschen ab "+fmtD(addDays(delDue(t),1))+" (3 Jahre nach Ende des Auszugsjahres)."):"Für falsch angelegte Mieter oder wenn die Aufbewahrungsfrist abgelaufen ist."}</span></div>`}</section>`;}}
   const act=S.tenants.filter(t=>t.active);const past=S.tenants.filter(t=>!t.active);
   const floorOrd=u=>({"Erdgeschoss":0,"Obergeschoss":1,"Dachgeschoss":2}[u.floor]??3);
   const hints=u=>{const d=S.damages.filter(x=>x.unit===u.id&&x.status!=="erledigt").length;const a=(S.assign||[]).filter(x=>x.unit===u.id&&x.status==="offen");const over=a.filter(x=>daysUntil(x.due)<0).length;const m=S.messages.filter(x=>x.unit===u.id&&x.unread&&x.from==="tenant").length;
@@ -543,7 +550,7 @@ V["v-tenants"]=()=>{
   <div class="kpis k3"><div class="kpi"><span class="l">Aktive Mieter</span><span class="v">${act.length}</span></div><div class="kpi"><span class="l">Freie Wohnungen</span><span class="v ${S.units.some(u=>!u.tenant)?"warn":"ok"}">${S.units.filter(u=>!u.tenant).length}</span></div><div class="kpi"><span class="l">Ehemalige</span><span class="v">${past.length}</span></div></div>
   <input id="tq" type="search" placeholder="Mieter oder Wohnung suchen" value="${esc(state.tq||"")}" autocomplete="off" class="bigsearch">
   ${houses().map(houseSec).join("")}
-  ${past.length?`<section class="box"><h3>Ehemalige Mieter</h3><div class="slist">${past.map(t=>{const u=unitById(t.unit);return `<button type="button" class="srow" data-open="v-tenants|${t.id}"><span class="dot p-mute"></span><span class="sm"><b>${esc(t.name)}</b><span>${esc(street())} ${esc(u?.hnr||"")} · ${esc(short(u))} · ausgezogen ${fmtD(t.out||"")}</span></span><span class="pill p-mute">ehemalig</span><span class="go">›</span></button>`}).join("")}</div><p class="small muted" style="margin:0">Nach Ende der Aufbewahrungsfristen (z. B. Nebenkostenabrechnung, Kaution) solltest du ehemalige Mieter löschen.</p></section>`:""}`;
+  ${past.length?`<section class="box"><h3>Ehemalige Mieter</h3><div class="slist">${past.map(t=>{const u=unitById(t.unit);return `<button type="button" class="srow" data-open="v-tenants|${t.id}"><span class="dot p-mute"></span><span class="sm"><b>${esc(t.name)}</b><span>${esc(street())} ${esc(u?.hnr||"")} · ${esc(short(u))} · ausgezogen ${fmtD(t.out||"")}</span></span>${delDue(t)&&delDue(t)<today()?`<span class="pill p-warn">löschen</span>`:`<span class="pill p-mute">ehemalig</span>`}<span class="go">›</span></button>`}).join("")}</div><p class="small muted" style="margin:0">Personendaten ehemaliger Mieter sind zu löschen, wenn keine Ansprüche mehr bestehen: in der Regel 3 Jahre nach Ende des Auszugsjahres (Verjährung, § 195 BGB). Buchungen im Finanzbereich bleiben für die Steuer erhalten.</p></section>`:""}`;
 };
 
 /* ---------- sign-in (Anmeldung) ---------- */
@@ -1365,9 +1372,12 @@ function wireOnboard(){
 
 /* ---------- Einstellungen ---------- */
 // Preise laut Businessplan: Vermieter 1. Wohnung gratis, dann 1 € je Wohnung und Monat bei Jahreszahlung (1,20 € monatlich),
-// Verwaltung ab 50 Wohnungen 0,80 € je Wohnung (mind. 40 € im Monat), Eigenheim Plus 2,49 €
-const PRICES={unitYear:1.0,unitMonth:1.2,bulkFrom:50,bulkYear:0.8,bulkMin:40,ownerPlusYear:24.9,monthMin:5};
-function priceFor(n,yearly){if(n<=1)return 0;if(n>=PRICES.bulkFrom){const v=Math.max(PRICES.bulkMin,n*PRICES.bulkYear);return yearly?v:Math.round(v*1.2*100)/100;}return (n-1)*(yearly?PRICES.unitYear:PRICES.unitMonth);}
+// ab der 11. Wohnung 0,70 €, Eigenheim Plus 24,90 € im Jahr
+// Staffel (Jan 06.12.): ab der 11. Wohnung 0,70 € (monatlich 0,84 €). Der alte Mengenpreis ab 50 Wohnungen gilt nur, wenn er günstiger ist.
+const PRICES={unitYear:1.0,unitMonth:1.2,tierFrom:11,tierYear:0.7,tierMonth:0.84,bulkFrom:50,bulkYear:0.8,bulkMin:40,ownerPlusYear:24.9,monthMin:5};
+function priceFor(n,yearly){n=Math.max(0,Math.floor(Number(n)||0));if(n<=1)return 0;const hi=Math.max(0,n-PRICES.tierFrom+1),lo=n-1-hi;
+  const t=Math.round((lo*(yearly?PRICES.unitYear:PRICES.unitMonth)+hi*(yearly?PRICES.tierYear:PRICES.tierMonth))*100)/100;
+  if(n<PRICES.bulkFrom)return t;const v=Math.max(PRICES.bulkMin,n*PRICES.bulkYear);return Math.min(t,yearly?v:Math.round(v*1.2*100)/100);}
 function settingsView(){const adm=S.role==="landlord"||S.role==="owner";const h=S.house||{};const sd=state.setData||{};
   if(isLive()&&!state.setLoading&&!state.setData){state.setLoading=true;Promise.all([adm?BE.listMembers().catch(()=>[]):[],adm?BE.planInfo().catch(()=>null):null,BE.isOperator().catch(()=>false)]).then(async([members,plan,op])=>{state.setData={members,plan};state.isOp=op;if(op)state.opList=await BE.opList().catch(()=>[]);state.setLoading=false;render();});}
   const units=S.units.length;const plan=sd.plan?.plan||"free";
@@ -1379,11 +1389,11 @@ function settingsView(){const adm=S.role==="landlord"||S.role==="owner";const h=
     <label style="flex:2 1 240px">Name<input name="name" required value="${esc(h.name||"")}"></label>
     <label style="flex:2 1 240px">Straße<input name="street" required value="${esc(h.street||"")}"></label>
     <label style="flex:0 1 110px">PLZ<input name="postcode" value="${esc(h.postcode||"")}"></label><label style="flex:1 1 160px">Ort<input name="town" value="${esc(h.town||h.city||"")}"></label>
-    <button type="submit">Speichern</button></form></section>`:""}
+    <button type="submit">Speichern</button></form>${S.role==="landlord"?`<div class="row" style="margin-top:10px;align-items:center;gap:10px">${logoSrc()?`<img src="${logoSrc()}" alt="Logo" style="max-height:40px;max-width:160px">`:""}<label class="small" style="margin:0">${logoSrc()?"Logo ändern":"Eigenes Logo für Briefe"}<input type="file" id="logo-up" accept="image/png,image/jpeg,image/webp"></label>${logoSrc()?`<button type="button" class="ghost" id="logo-del">Entfernen</button>`:""}</div><p class="small muted" style="margin:4px 0 0">Erscheint oben rechts auf Briefen, Abrechnungen und Aushängen.</p>`:""}</section>`:""}
   ${S.role==="landlord"?`<section class="box"><div class="slist"><button type="button" class="srow" data-open="v-tenants|__team"><span class="dot p-ok"></span><span class="sm"><b>Personen und Rollen</b><span>Verwaltung, Hausmeister und Zugänge</span></span><span></span><span class="go">›</span></button></div></section><section class="box"><div class="row spread"><h3>WEG-Verwaltung</h3><button type="button" id="wegon" class="${S.weg?.on?"":"primary"}">${S.weg?.on?"Ausschalten":"Einschalten"}</button></div><p class="small muted" style="margin:0">Für Eigentümergemeinschaften: Eigentümer mit Anteilen, Wirtschaftsplan und Hausgeld, Jahresabrechnung mit Vermögensbericht, Eigentümerversammlung mit Einladung und Niederschrift, Beschluss-Sammlung.</p></section>`:""}
   ${adm?`<section class="box"><div class="row spread"><h3>Abo</h3><span class="pill ${plan==="free"?"p-mute":"p-ok"}">${plan==="free"?"kostenlos":"aktiv"}</span></div>
     ${S.role==="owner"?`<p style="margin:0">Hauswerk für dein Eigenheim ist kostenlos. <b>Eigenheim Plus</b> für ${eur(PRICES.ownerPlusYear)} im Jahr bringt die <b>Hausakte als PDF</b> (für Versicherung, Bank, Verkauf oder Erben) und die <b>Steuerhilfe für Handwerkerrechnungen</b> nach § 35a EStG mit Jahresübersicht. Alles andere bleibt kostenlos.${S.plus&&!S.demo?" Eigenheim Plus ist bei dir gerade aktiv.":""}</p>`
-    :`<p style="margin:0">Die erste Wohnung ist kostenlos. Jede weitere kostet ${eur(PRICES.unitYear)} im Monat bei jährlicher Zahlung oder ${eur(PRICES.unitMonth)} bei monatlicher Zahlung (monatlich ab ${eur(PRICES.monthMin)} je Rechnung, sonst jährlich). Neue Häuser testen 30 Tage alles kostenlos. Ab ${PRICES.bulkFrom} Wohnungen kostet jede ${eur(PRICES.bulkYear)} (mindestens ${eur(PRICES.bulkMin)} im Monat). Mieter und Hausmeister zahlen nie etwas.</p>
+    :`<p style="margin:0">Die erste Wohnung ist kostenlos. Die 2. bis 10. Wohnung kostet je ${eur(PRICES.unitYear)} im Monat bei jährlicher Zahlung oder ${eur(PRICES.unitMonth)} bei monatlicher Zahlung, ab der 11. je ${eur(PRICES.tierYear)} oder ${eur(PRICES.tierMonth)} (monatlich ab ${eur(PRICES.monthMin)} je Rechnung, sonst jährlich). Neue Häuser testen 30 Tage alles kostenlos. Mieter und Hausmeister zahlen nie etwas.</p>
     <p style="margin:0">Du hast <b>${units}</b> Wohnung${units===1?"":"en"}: ${units<=1?"<b>kostenlos</b>":`<b>${eur(priceFor(units,true))}</b> im Monat bei jährlicher Zahlung (${eur(priceFor(units,true)*12)} im Jahr)${priceFor(units,false)>=PRICES.monthMin?` oder ${eur(priceFor(units,false))} bei monatlicher Zahlung`:""}`}.</p>`}
     ${plan==="free"&&(payUrl||payUrlYear)?`<div class="row">${payUrlYear?`<a class="btn primary" href="${esc(payUrlYear)}" target="_blank" rel="noopener">Jährlich zahlen</a>`:""}${payUrl?`<a class="btn ${payUrlYear?"":"primary"}" href="${esc(payUrl)}" target="_blank" rel="noopener">${payUrlYear?"Monatlich zahlen":"Abo abschließen"}</a>`:""}<span class="small muted">sicher über Stripe</span></div>`:plan==="free"?'<p class="small muted" style="margin:0">Bezahlen ist bald möglich. Bis dahin ist alles kostenlos.</p>':`<p class="small muted" style="margin:0">Aktiv bis ${esc(fmtD(sd.plan?.plan_until||""))}. <a href="vertrag.html">Verträge hier kündigen</a> · <a href="vertrag.html?a=widerruf">Vertrag widerrufen</a></p>`}</section>`:""}
   ${S.role==="landlord"&&sd.plan?`<section class="box"><h3>Umfang</h3><p style="margin:0">${sd.plan.allows===Infinity?(BE.trialEnds(sd.plan)&&BE.trialEnds(sd.plan)>today()?`Testzeit: Alles ist frei bis ${fmtD(BE.trialEnds(sd.plan))}.`:"Unbegrenzt."):`Dein Tarif umfasst <b>${sd.plan.allows}</b> Wohnung${sd.plan.allows===1?"":"en"}.`}${Array.isArray(S.modules)?` Gebuchte Module: ${S.modules.map(k=>esc(MODULES[k]||k)).join(", ")||"nur Basis"}.`:""}</p></section>`:""}
@@ -1401,6 +1411,8 @@ function wireExtra(){
   on("[data-invcopy]","click",(e,b)=>{navigator.clipboard?.writeText(tenantById(b.dataset.invcopy).code);toast("Code kopiert.");});
   on("[data-copy]","click",(e,b)=>{navigator.clipboard?.writeText(b.dataset.copy);toast("Kopiert.");});
   on("#f-house","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>{Object.assign(S.house,{name:d.name.trim(),street:d.street.trim(),postcode:d.postcode.trim(),town:d.town.trim(),city:`${d.postcode.trim()} ${d.town.trim()}`.trim()});if(S.role==="owner"){S.home.name=d.name.trim();S.home.city=S.house.city;}});toast("Gespeichert.");});
+  on("#logo-up","change",async(e,f)=>{const file=f.files&&f.files[0];if(!file)return;if(!file.type.startsWith("image/")){toast("Bitte ein Bild wählen.");return;}const v=await logoFrom(file);if(!v){toast("Das Bild ließ sich nicht lesen.");return;}change(()=>{S.house.logo=v;});toast("Logo gespeichert.");});
+  on("#logo-del","click",()=>{change(()=>{delete S.house.logo;});toast("Logo entfernt.");});
   on("#f-janitor","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>Object.assign(S.janitor,{name:d.name.trim(),company:d.company.trim(),phone:d.phone.trim()}));toast("Gespeichert.");});
   on("#jinv","click",async()=>{try{state.jcode=await BE.createInvite("janitor",S.janitor.name||"");render();}catch(e){toast("Das hat nicht geklappt: "+e.message);}});
   on("[data-rmmember]","click",async(e,b)=>{try{await BE.removeMember(b.dataset.rmmember);state.setData=null;state.team=null;state.rmAsk=null;render();toast("Zugang entfernt.");}catch(err){toast(err.message);}});
@@ -1548,7 +1560,7 @@ function wireNK(){
   on("#nkprev","click",()=>{const {y,h}=nkKey();const prev=nkState().periods[(Number(y)-1)+"|"+h];if(!prev||!prev.costs.length){toast("Für das Vorjahr ist nichts eingetragen.");return;}change(()=>{P().costs=prev.costs.map(c=>({...c,id:BE.uuid()}));P().varShare=prev.varShare;});toast("Kostenarten und Beträge vom Vorjahr übernommen. Bitte Beträge anpassen.");});
   const letter=i=>{const {h,P:PP}=nkPeriod();const r=nkCalc(PP,h).slots[i];return {r,html:nkLetter(r,PP,h),PP};};
   on("[data-nkshow]","click",(e,b)=>{const {html}=letter(Number(b.dataset.nkshow));const w=window.open("","_blank");if(w){w.document.write(html);w.document.close();}else toast("Bitte Pop-ups erlauben.");});
-  on("[data-nksend]","click",(e,b)=>{const {r,html,PP}=letter(Number(b.dataset.nksend));const data="data:text/html;base64,"+btoa(unescape(encodeURIComponent(html)));
+  on("[data-nksend]","click",(e,b)=>{const {r,html,PP}=letter(Number(b.dataset.nksend));const data="data:text/html;base64,"+b64html(html);
     change(()=>{r.u.docs.push({id:BE.uuid(),t:`Betriebskostenabrechnung ${PP.from.slice(0,4)}`,d:today(),scope:"tenancy",file:data});S.messages.push({id:BE.uuid(),unit:r.u.id,from:"landlord",text:`Ihre Betriebskostenabrechnung ${PP.from.slice(0,4)} liegt unter „Meine Wohnung“ bereit. Ergebnis: ${r.diff>=0?"Guthaben":"Nachzahlung"} ${eur(Math.abs(r.diff))}.`,at:Date.now(),unreadT:true});PP.sent[r.tenantId]=today();});
     toast(`Abrechnung an ${r.name} gesendet.`);});
 }
@@ -1870,7 +1882,7 @@ function wgbLetter(u,t,tc){const h=S.house||{};const town=[h.postcode,h.town].fi
   <p>Ich bestätige mit meiner Unterschrift den Einzug der oben genannten Person(en) in die bezeichnete Wohnung.</p>
   <p style="font-size:13px;color:#444">Hinweis: Es ist verboten, eine Wohnanschrift für eine Anmeldung anzubieten oder zur Verfügung zu stellen, wenn ein tatsächlicher Bezug der Wohnung weder stattfindet noch beabsichtigt ist. Ein Verstoß kann als Ordnungswidrigkeit mit einer Geldbuße bis 50.000 € geahndet werden (§ 19 Abs. 6, § 54 BMG).</p>
   <div class="sig">Ort, Datum, Unterschrift des Wohnungsgebers</div></body></html>`;}
-function openHtml(html){const w=window.open("","_blank");if(w){w.document.write(html);w.document.close();}else toast("Bitte Pop-ups erlauben.");}
+function openHtml(html){const w=window.open("","_blank");if(w){w.document.write(brand(html));w.document.close();}else toast("Bitte Pop-ups erlauben.");}
 function wirePflicht(){
   on("[data-nkco2]","change",(e,i)=>change(()=>{const {P}=nkPeriod();P.co2=P.co2||{};P.co2[i.dataset.nkco2]=parseAmt(i.value)||0;}));
   on("#heatsend","click",()=>{let r;change(()=>{r=sendHeatInfos();});toast(r.n?`Verbrauchsinformation ${ymLabel(r.ym)} an ${r.n} Mietparteien gesendet.`:"Für den letzten Monat fehlen Zählerstände.");});
@@ -1964,7 +1976,7 @@ function wireMieter(){
     if(!ok&&!String(v.why||"").trim()){toast("Bitte eine Begründung angeben. Ablehnen geht nur, wenn es dir unzumutbar ist.");return;}
     const cond=BKW_COND.filter((c,i)=>v["c"+i]);
     change(()=>{d.bkw.decision={ok,d:today(),why:ok?"":v.why,cond};d.status="erledigt";d.log.push({s:"erledigt",at:Date.now()});
-      if(ok&&u){const html=bkwLetter(d,u,cond);u.docs.push({id:BE.uuid(),t:"Erlaubnis Balkonkraftwerk",d:today(),scope:"tenancy",file:"data:text/html;base64,"+btoa(unescape(encodeURIComponent(html)))});}
+      if(ok&&u){const html=bkwLetter(d,u,cond);u.docs.push({id:BE.uuid(),t:"Erlaubnis Balkonkraftwerk",d:today(),scope:"tenancy",file:"data:text/html;base64,"+b64html(html)});}
       S.messages.push({id:BE.uuid(),unit:d.unit,from:"landlord",text:ok?`Dein Balkonkraftwerk ist genehmigt${cond.length?" mit Auflagen":""}. Die Erlaubnis liegt unter „Meine Wohnung“. Bitte melde das Gerät im Marktstammdatenregister an.`:`Dein Antrag für das Balkonkraftwerk ist leider abgelehnt: ${v.why}`,at:Date.now(),unreadT:true});});
     toast(ok?"Genehmigt, Erlaubnis an den Mieter gesendet.":"Ablehnung gesendet.");});
   on("[data-kaution]","click",(e,b)=>{state.kaution=state.kaution===b.dataset.kaution?null:b.dataset.kaution;render();});
@@ -2424,7 +2436,7 @@ function wireRent(){
   on("#f-raise","submit",(e,f)=>{e.preventDefault();const d=fd(f);const u=unitById(f.dataset.unit);const o={kind:d.kind,send:d.send||today(),vgl:deNum(d.vgl),basis:d.basis,src:(d.src||"").trim(),tight:!!d.tight,vpiOld:deNum(d.vpiOld),vpiNew:deNum(d.vpiNew),vpiOldM:d.vpiOldM||"",vpiMonth:d.vpiMonth||""};
     state.rr={u:u.id,o};if(o.kind==="ms")change(()=>{const F=finState();F.cfg.vgl=o.vgl;F.cfg.vglSrc=o.src;F.cfg.tight=o.tight;});else render();});
   on("[data-raiseview]","click",(e,b)=>{const u=unitById(b.dataset.raiseview);openHtml(raiseLetter(u,raiseCalc(u,state.rr.o)));});
-  on("[data-raisesend]","click",(e,b)=>{const u=unitById(b.dataset.raisesend);const c=raiseCalc(u,state.rr.o);if(!c.ok)return;const html=raiseLetter(u,c);const data="data:text/html;base64,"+btoa(unescape(encodeURIComponent(html)));
+  on("[data-raisesend]","click",(e,b)=>{const u=unitById(b.dataset.raisesend);const c=raiseCalc(u,state.rr.o);if(!c.ok)return;const html=raiseLetter(u,c);const data="data:text/html;base64,"+b64html(html);
     change(()=>{u.docs=u.docs||[];u.docs.push({id:BE.uuid(),t:c.kind==="idx"?"Indexanpassung der Miete":"Mieterhöhungsverlangen",d:today(),scope:"tenancy",file:data});
       u.lease.raise={kind:c.kind,cold:c.cold,from:c.from,deadline:c.deadline,sent:today(),sentAt:Date.now(),status:c.kind==="idx"?"zugestimmt":"offen",vpiNew:c.vpiNew,vpiMonth:c.vpiMonth};
       S.messages.push({id:BE.uuid(),unit:u.id,from:"landlord",text:c.kind==="idx"?`Ihre Miete wird nach der Indexvereinbarung ab ${fmtD(c.from)} auf ${eur(c.cold)} kalt angepasst. Das Schreiben liegt unter „Meine Wohnung“.`:`Wir bitten Sie um Zustimmung zu einer neuen Kaltmiete von ${eur(c.cold)} ab ${fmtD(c.from)}. Das Schreiben mit Begründung liegt unter „Meine Wohnung“. Antwort bitte bis ${fmtD(c.deadline)}.`,at:Date.now(),unreadT:true});});
@@ -2439,7 +2451,7 @@ function wireRent(){
   on("[data-dunst]","click",(e,b)=>{state.dunStage=Number(b.dataset.dunst);state.dunUntil=null;render();});
   on("#dununtil","change",(e,i)=>{state.dunUntil=i.value;});
   on("[data-dunview]","click",(e,b)=>{const t=tenantById(b.dataset.dunview);const A=arrears(t);openHtml(dunLetter(t,A,state.dunStage||dunNext(t,A),state.dunUntil||addDays(today(),7)));});
-  on("[data-dunsend]","click",(e,b)=>{const t=tenantById(b.dataset.dunsend);const u=unitById(t.unit);const A=arrears(t);const st=state.dunStage||dunNext(t,A);const until=state.dunUntil||addDays(today(),st===1?10:7);const html=dunLetter(t,A,st,until);const data="data:text/html;base64,"+btoa(unescape(encodeURIComponent(html)));
+  on("[data-dunsend]","click",(e,b)=>{const t=tenantById(b.dataset.dunsend);const u=unitById(t.unit);const A=arrears(t);const st=state.dunStage||dunNext(t,A);const until=state.dunUntil||addDays(today(),st===1?10:7);const html=dunLetter(t,A,st,until);const data="data:text/html;base64,"+b64html(html);
     change(()=>{const F=finState();F.dun=F.dun||{};(F.dun[t.id]=F.dun[t.id]||[]).push({d:today(),stage:st,amt:A.total,until});u.docs=u.docs||[];u.docs.push({id:BE.uuid(),t:`${DUN_STAGE[st]} ${fmtD(today())}`,d:today(),scope:"tenancy",file:data});
       S.messages.push({id:BE.uuid(),unit:u.id,from:"landlord",text:`${DUN_STAGE[st]}: Auf Ihrem Mietkonto sind ${eur(A.total)} offen. Bitte überweisen Sie den Betrag bis ${fmtD(until)}. Das Schreiben liegt unter „Meine Wohnung“.`,at:Date.now(),unreadT:true});});
     state.dun=null;state.dunStage=null;toast(`${DUN_STAGE[st]} an ${t.name} gesendet.`);});
@@ -2480,7 +2492,7 @@ function readingErr(m,v,date){if(!m)return "Zähler nicht gefunden.";if(!Number.
   return "";}
 function addReading(m,r){m.readings=(m.readings||[]).filter(x=>!(x.d===r.d&&x.v===r.v));m.readings.push(r);m.readings.sort((a,b)=>a.d.localeCompare(b.d));}
 
-if(/[?&]hwtest\b/.test(location.search))window.__hw={raiseCalc,arrears,rentAt,lastChange,thirdWorkday,holidaysDE,monthPlus,monthEnd,addMonthsD,taxCalc,icsFile,readingErr,eur,eur0,deNum,applyRaises,rentAccount,blank,render,save,get S(){return S;},set S(v){S=v;}};
+if(/[?&]hwtest\b/.test(location.search))window.__hw={raiseCalc,arrears,rentAt,lastChange,thirdWorkday,holidaysDE,monthPlus,monthEnd,addMonthsD,taxCalc,icsFile,readingErr,brand,delDue,logoSrc,priceFor,eur,eur0,deNum,applyRaises,rentAccount,blank,render,save,get S(){return S;},set S(v){S=v;}};
 // Barrierefreiheit: Felder ohne sichtbare Beschriftung bekommen eine aus Spaltenkopf, Platzhalter oder Zeile
 function autoLabel(){document.querySelectorAll("#view input:not([type=hidden]), #view select, #view textarea").forEach(el=>{
   if(el.closest("label")||el.getAttribute("aria-label")||(el.id&&document.querySelector(`label[for="${el.id}"]`)))return;
