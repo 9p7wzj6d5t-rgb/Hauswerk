@@ -22,6 +22,11 @@ for (const d of demos) {
     await p.click(".ucard"); await p.waitForTimeout(150);
     for (const t of ["akte","uebergabe","mieter","vertrag","zaehler","strom","ausstattung","docs","daten"]) { await p.click(`[data-utab="${t}"]`); await p.waitForTimeout(100); }
     await p.click('[data-utab="zaehler"]'); console.log("unit tabs ok");
+    await p.click('[data-utab="mieter"]'); await p.waitForTimeout(100);
+    const wgb = await p.$("[data-wgb]");
+    if (wgb) { const pop = p.waitForEvent("popup"); await wgb.click(); const w = await pop; await w.waitForLoadState(); console.log("WGB:", (await w.innerText("body")).replace(/\s+/g, " ").slice(0, 260)); await w.close(); } else errs.push("Kein Knopf Wohnungsgeberbestätigung");
+    await p.evaluate(() => (location.hash = "#v-meter")); await p.waitForTimeout(150);
+    await p.click("#heatsend"); await p.waitForTimeout(150); const hi = await p.$eval("#toast, .toast", (e) => e.textContent).catch(() => "?"); console.log("HEATINFO:", hi); if (!/an \d+ Mietparteien/.test(hi)) errs.push("Verbrauchsinformation nicht gesendet");
     // Nebenkostenabrechnung: Kosten eintragen, Ergebnis prüfen, an Mieter senden
     await p.evaluate(() => (location.hash = "#v-nk")); await p.waitForTimeout(200);
     for (const [k, a] of [["Grundsteuer", "1200"], ["Heizung", "4800"], ["Müllabfuhr", "600"]]) {
@@ -65,9 +70,17 @@ for (const d of demos) {
     console.log("SOLAR Tabelle Nov:", await p.$eval("#view details table tbody tr:nth-child(11)", (r) => [...r.cells].map(c=>c.textContent).join(" ").replace(/\s+/g, " ")));
     await p.screenshot({ path: "/tmp/solar.png", fullPage: true });
     await p.evaluate(() => (location.hash = "#v-nk")); await p.waitForTimeout(150);
+    // CO2-Kostenaufteilung: 9.000 kg, 405 € auf die Heizung
+    await p.fill('[data-nkco2="kg"]', "9000"); await p.press('[data-nkco2="kg"]', "Tab"); await p.waitForTimeout(100);
+    await p.fill('[data-nkco2="eur"]', "405"); await p.press('[data-nkco2="eur"]', "Tab"); await p.waitForTimeout(150);
+    console.log("CO2:", await p.$eval("#view", (v) => [...v.querySelectorAll("section")].map((x) => x.innerText).find((t) => t.includes("Vermieter trägt"))?.split("\n").pop()));
+    const sum2 = await p.evaluate(() => [...document.querySelectorAll("#view .tbl tbody tr td:nth-child(3)")].map((t) => Number(t.textContent.replace(/[^0-9,]/g, "").replace(",", "."))).reduce((a, b) => a + b, 0));
+    console.log("NK Summe nach CO2:", sum2.toFixed(2));
+    if (Math.abs(sum2 - (6600 - 202.5)) > 0.05) errs.push("CO2: Vermieteranteil falsch abgezogen");
     const send = await p.$("[data-nksend]");
     if (send) { await send.click(); await p.waitForTimeout(200); console.log("NK gesendet:", await p.$$eval(".pill.p-ok", (x) => x.map((y) => y.textContent).join(" | "))); }
   }
+  if (d === "t1") { await p.evaluate(() => (location.hash = "#t-meter")); await p.waitForTimeout(150); console.log("T1 Verbrauchsinfo:", await p.$eval("#view", (v) => (v.querySelector("section.box h3")?.textContent || "") + " | " + (v.querySelector("section.box tbody tr")?.innerText.replace(/\s+/g, " ") || "keine"))); }
   if (d === "owner") { await p.evaluate(() => (location.hash = "#o-solar")); await p.waitForTimeout(150); console.log("owner solar:", await p.$eval("#view h2", (e) => e.textContent)); }
   await p.click("[data-logout]", { timeout: 2000 }).catch(() => {});
 }

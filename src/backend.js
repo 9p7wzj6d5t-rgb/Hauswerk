@@ -191,6 +191,7 @@ function build({ prop, shared, units, tens, items }, place) {
     janitor: src.janitor || { name: "", company: "", phone: "" },
     home: src.home || defaults.home(shared),
     nk: set.nk || { periods: {} },
+    heatInfoSent: set.heatInfoSent || {},
     solar: set.solar || { plants: [], cfg: { feedCt: 7.9, priceCt: 35 } },
     fin: set.fin || { tx: [], rules: {}, cfg: { skr: "03", afa: {} } },
   };
@@ -228,7 +229,7 @@ function build({ prop, shared, units, tens, items }, place) {
 }
 
 // ---------- Speichern ----------
-const SETTINGS_KEYS = ["house", "waste", "crafts", "emerg", "janitor", "houseMeters", "market", "home", "nk", "fin", "solar"];
+const SETTINGS_KEYS = ["house", "waste", "crafts", "emerg", "janitor", "houseMeters", "market", "home", "nk", "fin", "solar", "heatInfoSent"];
 function sharedOf(S) {
   const E = S.emerg || {};
   const tc = E.tenantCraft || {};

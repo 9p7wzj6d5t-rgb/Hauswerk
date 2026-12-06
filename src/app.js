@@ -61,13 +61,13 @@ function demo0(){
     units:[
       {id:"egl",hnr:"2",name:"Nr. 2, EG links",size:72,rooms:3,floor:"Erdgeschoss",tenant:"t1",
        lease:{cold:690,nk:210,deposit:2070,start:`${y-4}-04-01`,notice:"3 Monate",type:"Staffelmiete",next:`${y+1}-04-01`,nextText:"Staffel: +25 € kalt"},
-       meters:[{id:"m1",type:"Strom",no:"1ESY1161234567",unit:"kWh",price:.34,readings:meterSeries(30120,190,false)},{id:"m2",type:"Wasser kalt",no:"WZ 22-0815",unit:"m³",price:4.4,readings:meterSeries(512,7.5,false)}],
+       meters:[{id:"m1",type:"Strom",no:"1ESY1161234567",unit:"kWh",price:.34,readings:meterSeries(30120,190,false)},{id:"mw1",type:"Wärme",no:"WMZ 24-01",unit:"kWh",price:.14,remote:true,readings:meterSeries(41000,520,true)},{id:"m2",type:"Wasser kalt",no:"WZ 22-0815",unit:"m³",price:4.4,readings:meterSeries(512,7.5,false)}],
        circuits:[{no:"F1",rating:"B16",label:"Küche Arbeitsplatte"},{no:"F2",rating:"B16",label:"Wohnzimmer + Flur"},{no:"F3",rating:"B16",label:"Bad + Waschmaschine"},{no:"F4",rating:"B10",label:"Licht alle Räume"},{no:"Q1",rating:"40A 30mA",label:"FI Wohnung",fi:true}],
        devices:[{name:"Einbauküche",info:"Nolte, 2019, Geräte Bosch"},{name:"Gastherme",info:"Vaillant ecoTEC, Wartung jährlich durch Vermieter"},{name:"Rauchmelder",info:"4 Stück, Ei Electronics, Batterie bis 2031"}],
        docs:[{t:"Mietvertrag",d:`${y-4}-03-12`},{t:"Übergabeprotokoll mit Fotos",d:`${y-4}-03-31`},{t:"Hausordnung",d:`${y-4}-03-12`},{t:`Nebenkostenabrechnung ${y-1}`,d:`${y}-05-20`}]},
       {id:"egr",hnr:"2",name:"Nr. 2, EG rechts",size:58,rooms:2,floor:"Erdgeschoss",tenant:"t2",
        lease:{cold:560,nk:180,deposit:1680,start:`${y-2}-09-01`,notice:"3 Monate",type:"Indexmiete",next:`${y+1}-01-01`,nextText:"Indexanpassung möglich"},
-       meters:[{id:"m3",type:"Strom",no:"1ESY1167654321",unit:"kWh",price:.34,readings:meterSeries(14880,140,false)},{id:"m4",type:"Wasser kalt",no:"WZ 22-0816",unit:"m³",price:4.4,readings:meterSeries(301,5.1,false)}],
+       meters:[{id:"m3",type:"Strom",no:"1ESY1167654321",unit:"kWh",price:.34,readings:meterSeries(14880,140,false)},{id:"mw2",type:"Wärme",no:"WMZ 24-02",unit:"kWh",price:.14,remote:true,readings:meterSeries(23000,380,true)},{id:"m4",type:"Wasser kalt",no:"WZ 22-0816",unit:"m³",price:4.4,readings:meterSeries(301,5.1,false)}],
        circuits:[{no:"F1",rating:"B16",label:"Küche"},{no:"F2",rating:"B16",label:"Wohnen + Schlafen"},{no:"F3",rating:"B16",label:"Bad"},{no:"Q1",rating:"40A 30mA",label:"FI Wohnung",fi:true}],
        devices:[{name:"Gastherme",info:"Vaillant ecoTEC"},{name:"Rauchmelder",info:"3 Stück"}],
        docs:[{t:"Mietvertrag",d:`${y-2}-08-10`},{t:"Übergabeprotokoll",d:`${y-2}-08-31`},{t:"Hausordnung",d:`${y-2}-08-10`}]},
@@ -78,7 +78,7 @@ function demo0(){
        devices:[{name:"Rauchmelder",info:"4 Stück"}],docs:[{t:"Übergabeprotokoll Auszug",d:`${y}-08-31`}]},
       {id:"ogr",hnr:"2",name:"Nr. 2, OG rechts",size:58,rooms:2,floor:"Obergeschoss",tenant:"t3",
        lease:{cold:575,nk:180,deposit:1725,start:`${y-1}-02-01`,notice:"3 Monate",type:"Standard",next:"",nextText:""},
-       meters:[{id:"m6",type:"Strom",no:"1ESY1164445556",unit:"kWh",price:.34,readings:meterSeries(8800,120,false)},{id:"m7",type:"Wasser kalt",no:"WZ 22-0818",unit:"m³",price:4.4,readings:meterSeries(122,4.2,false)}],
+       meters:[{id:"m6",type:"Strom",no:"1ESY1164445556",unit:"kWh",price:.34,readings:meterSeries(8800,120,false)},{id:"mw3",type:"Wärme",no:"WMZ 24-03",unit:"kWh",price:.14,remote:true,readings:meterSeries(30500,610,true)},{id:"m7",type:"Wasser kalt",no:"WZ 22-0818",unit:"m³",price:4.4,readings:meterSeries(122,4.2,false)}],
        circuits:[{no:"F1",rating:"B16",label:"Küche"},{no:"F2",rating:"B16",label:"Wohnen"},{no:"F3",rating:"B16",label:"Bad"},{no:"Q1",rating:"40A 30mA",label:"FI Wohnung",fi:true}],
        devices:[{name:"Einbauküche",info:"2023, Geräte Siemens"},{name:"Rauchmelder",info:"3 Stück"}],
        docs:[{t:"Mietvertrag",d:`${y-1}-01-08`},{t:"Übergabeprotokoll",d:`${y-1}-01-31`},{t:"Hausordnung",d:`${y-1}-01-08`}]}
@@ -342,7 +342,7 @@ function unitDetail(u){
   if(tab==="mieter"){
     body=t?`<div class="pairs"><span>Mieter</span><b>${esc(t.name)}</b><span>E-Mail</span><b>${esc(t.email)}</b><span>Zugangscode</span><b class="mono">${esc(t.code)}</b><span>Zugriff</span><b>nur ${esc(u.name)} + Aushänge fürs Haus</b></div>${inviteBox(t)}
       <p class="small muted" style="margin:0">Der Mieter meldet sich mit dem Code oder dem Einladungslink an und sieht nur diese Wohnung.</p>
-      <div class="row"><button type="button" data-as="${t.id}">Als ${esc(t.name)} ansehen</button><button type="button" class="ghost" id="revoke">Zugang entziehen (Auszug)</button></div>`
+      <div class="row"><button type="button" data-wgb="${u.id}">Wohnungsgeberbestätigung</button><button type="button" data-as="${t.id}">Als ${esc(t.name)} ansehen</button><button type="button" class="ghost" id="revoke">Zugang entziehen (Auszug)</button></div>`
     :`<p style="margin:0">Diese Wohnung ist frei. Lade den neuen Mieter ein. Er bekommt einen Zugang nur für ${esc(u.name)}.</p>
       <div class="row"><button type="button" class="primary" data-newfor="${u.id}">Mieter anlegen und einladen</button></div>`;
   }
@@ -443,7 +443,7 @@ V["v-meter"]=()=>{
   const all=[...S.units.flatMap(u=>u.meters.map(m=>({u,m}))),...S.houseMeters.map(m=>({u:null,m}))];
   const sel=all.find(x=>x.m.id===state.meterId)||all[0];const y=new Date().getFullYear();
   return `<h2>Zähler</h2>
-  <section class="box"><div class="row spread"><h3>Alle Zähler</h3><button type="button" id="req-read">Ablesung bei allen Mietern anfordern</button></div>
+  <section class="box"><div class="row spread"><h3>Alle Zähler</h3><div class="row"><button type="button" id="req-read">Ablesung bei allen Mietern anfordern</button><button type="button" id="heatsend">Verbrauchsinformation ${esc(ymLabel(prevYm(today().slice(0,7))))} senden</button></div></div>${(S.heatInfoSent||{})[prevYm(today().slice(0,7))]?`<p class="small muted" style="margin:0">Verbrauchsinformation für ${esc(ymLabel(prevYm(today().slice(0,7))))} gesendet am ${fmtD(S.heatInfoSent[prevYm(today().slice(0,7))])} (Pflicht bei fernablesbaren Zählern, § 6a HeizkostenV).</p>`:""}
   <div class="tbl"><table><thead><tr><th>Wohnung</th><th>Zähler</th><th>Nummer</th><th class="num">Letzter Stand</th><th>Datum</th><th class="num">Verbrauch ${y-1}</th><th></th></tr></thead><tbody>
   ${all.map(({u,m})=>{const r=m.readings.at(-1)||{v:0,d:"",by:"noch kein Stand"};return `<tr><td><b>${esc(u?u.name:"Haus")}</b></td><td>${esc(m.type)}</td><td class="mono">${esc(m.no)}</td><td class="num">${num(r.v,1)} ${esc(m.unit)}</td><td>${fmtD(r.d)}<br><span class="small muted">${esc(r.by)}</span></td><td class="num">${num(yearTotal(m,y-1))} ${esc(m.unit)}</td><td><button type="button" data-msel="${m.id}">Grafik</button></td></tr>`}).join("")}
   </tbody></table></div></section>
@@ -979,7 +979,7 @@ V["t-flat"]=()=>{
 };
 V["t-meter"]=()=>{
   const u=myUnit();const sel=u.meters.find(m=>m.id===state.meterId)||u.meters[0];const sc=state.mscan;
-  return `<h2>Zählerstand</h2>
+  return `<h2>Zählerstand</h2>${heatInfoBox(u)}
   <section class="box scan"><label class="drop" for="m-photo">${icon("meter")}<b>Zähler fotografieren</b><span class="small muted">Foto zur Dokumentation. Den Stand trägst du unten ein.</span></label>
     <input type="file" id="m-photo" accept="image/*" hidden>
     ${sc&&sc.preview?`<div class="thumbs"><img src="${esc(sc.preview)}" alt="Zählerfoto"></div>`:""}
@@ -1066,7 +1066,7 @@ function fd(f){return Object.fromEntries(new FormData(f).entries())}
 function on(sel,ev,fn){document.querySelectorAll(sel).forEach(el=>el.addEventListener(ev,e=>fn(e,el)));}
 function setRole(v){ if(v==="landlord"||v==="owner"||v==="janitor"){S.role=v;} else {S.role="tenant";S.tenantView=v;} state.unit=null;state.mscan=null;save(); location.hash=""; render(); scrollTo(0,0); }
 function wire(){
-  wirePP();wireExtra();wireNK();wireFin();wireImp();wireSolar();
+  wirePP();wireExtra();wireNK();wireFin();wireImp();wireSolar();wirePflicht();
   on("[data-unit]","click",(e,b)=>{state.unit=b.dataset.unit;state.unitTab="akte";state.lf="";render();});
   on("#back","click",()=>{state.unit=null;render();});
   on("[data-utab]","click",(e,b)=>{state.unitTab=b.dataset.utab;render();});
@@ -1453,13 +1453,15 @@ function nkCalc(P,h){
     tcs.forEach(t=>{const a=t.from&&t.from>from?t.from:from,b=t.to&&t.to<to?t.to:to;const d=dayN(b)-dayN(a)+1;if(d<=0)return;covered+=d;
       const ten=t.tenant?tenantById(t.tenant):null;const lease=(ten&&ten.active&&u.tenant===ten.id)?u.lease:t.lease;
       slots.push({u,t,name:t.name,from:a,to:b,days:d,f:d/days,nk:Number(lease?.nk)||0,tenantId:t.tenant||t.id});});
-    if(covered<days)slots.push({u,t:null,name:"Leerstand (Vermieter)",from,to,days:days-covered,f:(days-covered)/days,nk:0,vacant:true});});
+    if(covered<days){const occ=slots.filter(x=>x.u===u).map(x=>[x.from,x.to]).sort((a,b)=>a[0].localeCompare(b[0]));let cur=from;
+      const gap=(a,b)=>{const d=dayN(b)-dayN(a)+1;if(d>0)slots.push({u,t:null,name:"Leerstand (Vermieter)",from:a,to:b,days:d,f:d/days,nk:0,vacant:true});};
+      occ.forEach(([a,b])=>{if(a>cur)gap(cur,addDays(a,-1));if(b>=cur)cur=addDays(b,1);});if(cur<=to)gap(cur,to);}});
   const sum=(arr,fn)=>arr.reduce((s,x)=>s+fn(x),0);
   const totalArea=sum(units,u=>Number(u.size)||0)||1;const totalUnits=units.length||1;
   const pers=s=>s.vacant?1:(Number(P.persons[s.tenantId])||1);const personDays=sum(slots,s=>pers(s)*s.days)||1;
-  const lines=P.costs.map(c=>{const amt=Number(c.amount)||0;const shares=new Map();
-    if(c.key==="usage"){const type=c.meter||"Wärme";const tot=sum(units,u=>usageOf(u,type,from,to));const varS=(c.key==="usage"&&/Heizung|Warmwasser/.test(c.kind)?(Number(P.varShare)||70):100)/100;
-      slots.forEach(s=>{const fixed=amt*(1-varS)*((Number(s.u.size)||0)/totalArea)*s.f;const uu=usageOf(s.u,type,s.from,s.to);const variable=tot>0?amt*varS*(uu/tot):amt*varS*((Number(s.u.size)||0)/totalArea)*s.f;shares.set(s,fixed+variable);});}
+  const CO2=co2Info(P,h),cl=co2Line(P);const lines=P.costs.map(c=>{const amt=(Number(c.amount)||0)-(CO2&&c===cl?CO2.landlordEur:0);const shares=new Map();
+    if(c.key==="usage"){const type=c.meter||"Wärme";const tot=sum(units,u=>usageOf(u,type,from,addDays(to,1)));const varS=(c.key==="usage"&&/Heizung|Warmwasser/.test(c.kind)?(Number(P.varShare)||70):100)/100;
+      slots.forEach(s=>{const fixed=amt*(1-varS)*((Number(s.u.size)||0)/totalArea)*s.f;const uu=usageOf(s.u,type,s.from,addDays(s.to,1));const variable=tot>0?amt*varS*(uu/tot):amt*varS*((Number(s.u.size)||0)/totalArea)*s.f;shares.set(s,fixed+variable);});}
     else if(c.key==="persons")slots.forEach(s=>shares.set(s,amt*pers(s)*s.days/personDays));
     else if(c.key==="units")slots.forEach(s=>shares.set(s,amt/totalUnits*s.f));
     else slots.forEach(s=>shares.set(s,amt*((Number(s.u.size)||0)/totalArea)*s.f));
@@ -1477,6 +1479,7 @@ function nkLetter(r,P,h){const u=r.u;const due=addDays(P.to,365);return `<!docty
   <tr><td colspan="3">Ihre Vorauszahlungen</td><td class="n">${eur(r.paid)}</td></tr>
   <tr class="sum"><td colspan="3">${r.diff>=0?"Guthaben für Sie":"Nachzahlung"}</td><td class="n">${eur(Math.abs(r.diff))}</td></tr></tbody></table>
   <p>${r.diff>=0?"Das Guthaben überweisen wir Ihnen in den nächsten Wochen oder verrechnen es mit der nächsten Miete.":"Bitte überweisen Sie die Nachzahlung innerhalb von 30 Tagen nach Erhalt dieser Abrechnung."}</p>
+  ${co2Letter(P,h,r)}
   <p style="font-size:12px;color:#555">Die Belege können Sie nach Absprache einsehen. Einwendungen gegen diese Abrechnung sind spätestens zwölf Monate nach Zugang mitzuteilen (§ 556 Abs. 3 BGB). Bei Heiz- und Warmwasserkosten wurden ${esc(String(P.varShare))} % nach Verbrauch und der Rest nach Wohnfläche verteilt (HeizkostenV).</p>
   <p style="font-size:12px;color:#555">Erstellt mit Hauswerk am ${fmtD(today())}. Abrechnungsfrist: Diese Abrechnung muss Ihnen bis ${fmtD(due)} zugehen.</p></body></html>`;}
 V["v-nk"]=()=>{
@@ -1491,6 +1494,7 @@ V["v-nk"]=()=>{
     ${P.costs.length?`<div class="ftbl"><table class="keep"><thead><tr><th>Kostenart</th><th>Verteilung</th><th style="width:8em">Betrag</th><th class="c-ck"></th></tr></thead><tbody>${P.costs.map((c,i)=>`<tr><td>${esc(c.kind)}</td><td><select data-nkck="${i}">${Object.entries(NK_KEYS).map(([k,l])=>`<option value="${k}" ${c.key===k?"selected":""}>${l}</option>`).join("")}</select>${c.key==="usage"?`<select data-nkcm="${i}" style="margin-top:4px">${METER_TYPES.map(([t])=>`<option ${c.meter===t?"selected":""}>${t}</option>`).join("")}</select>`:""}</td><td><input data-nkca="${i}" inputmode="decimal" value="${esc(String(c.amount).replace(".",","))}"></td><td class="c-ck"><button type="button" class="ghost mini" data-nkcdel="${i}" aria-label="Entfernen">✕</button></td></tr>`).join("")}</tbody></table></div><p style="margin:0"><b>Summe ${eur(R.total)}</b></p>`:'<p class="muted small" style="margin:0">Noch keine Kosten eingetragen.</p>'}
     <form class="add" id="f-nkcost"><label style="flex:2 1 220px">Kostenart<select name="kind">${NK_KINDS.map(k=>`<option>${k}</option>`).join("")}</select></label><label style="flex:0 1 140px">Betrag €<input name="amount" inputmode="decimal" required placeholder="1.234,56"></label><button class="primary" type="submit">Hinzufügen</button></form>
     ${P.costs.length?"":'<button type="button" class="mini" id="nkprev">Kostenarten vom Vorjahr übernehmen</button>'}</section>
+  ${co2Box(P,h)}
   <section class="box"><div class="fstep"><span class="fnum">3</span><span class="flabel">Ergebnis je Mietpartei</span></div>
     ${P.costs.some(c=>c.key==="persons")?`<div class="fields">${R.slots.filter(s=>!s.vacant).map(s=>`<label style="flex:1 1 200px">Personen: ${esc(s.name)}<input type="number" min="1" data-nkpers="${esc(s.tenantId)}" value="${esc(P.persons[s.tenantId]||1)}"></label>`).join("")}</div>`:""}
     <div class="tbl"><table><thead><tr><th>Mietpartei</th><th>Zeitraum</th><th class="num">Kosten</th><th class="num">Vorauszahlung</th><th class="num">Ergebnis</th><th></th></tr></thead><tbody>
@@ -1779,6 +1783,61 @@ function wireSolar(){
   on("#ssync","click",async(e,b)=>{const P=cur();b.disabled=true;b.textContent="Wird abgerufen …";
     try{const m=await BE.solarFetch({vendor:"solaredge",site:P.site,key:P.key,year:solarYear()});change(()=>{merge(P,m,"solaredge");P.synced=today();});toast(`${Object.keys(m).length} Monate von SolarEdge abgerufen.`);}
     catch(err){toast("Abruf fehlgeschlagen: "+(err.message||err));b.disabled=false;b.textContent="Jetzt abrufen";}});
+}
+
+/* ================= Gesetzliche Pflichten: CO2-Kostenaufteilung, monatliche Verbrauchsinformation, Wohnungsgeberbestätigung ================= */
+// Stufenmodell CO2KostAufG (Anlage zu §§ 5-7): kg CO2 je m² Wohnfläche und Jahr -> Anteil Vermieter in %
+const CO2_STEPS=[[12,0],[17,10],[22,20],[27,30],[32,40],[37,50],[42,60],[47,70],[52,80],[Infinity,95]];
+function co2Info(P,h){const c=P.co2||{};const kg=Number(c.kg)||0,eurC=Number(c.eur)||0;if(!kg||!eurC)return null;
+  const area=S.units.filter(u=>u.hnr===h&&!u.pseudo).reduce((s,u)=>s+(Number(u.size)||0),0);if(!area)return null;
+  const perM2=kg/area;const idx=CO2_STEPS.findIndex(([lim])=>perM2<lim);const landlordPct=CO2_STEPS[idx][1];
+  const from=idx===0?0:CO2_STEPS[idx-1][0];const to=CO2_STEPS[idx][0];
+  return {kg,eur:eurC,area,perM2,landlordPct,tenantPct:100-landlordPct,landlordEur:Math.round(eurC*landlordPct)/100,step:idx+1,band:to===Infinity?`ab ${from}`:`${from} bis unter ${to}`};}
+const co2Line=P=>P.costs.find(c=>c.kind==="Heizung")||P.costs.find(c=>c.kind==="Warmwasser")||null;
+function co2Box(P,h){const c=P.co2||{};const I=co2Info(P,h);const heat=co2Line(P);
+  return `<section class="box"><div class="fstep"><span class="fnum">2b</span><span class="flabel">CO₂-Kosten bei Öl- oder Gasheizung (Pflicht seit 2023)</span></div>
+    <p class="small muted" style="margin:0">Die Angaben stehen auf der Rechnung des Brennstofflieferanten. Ohne sie darf jeder Mieter seinen Heizkostenanteil um 3 % kürzen. Bei Fernwärme, Wärmepumpe oder Pellets leer lassen.</p>
+    <div class="fields"><label style="flex:0 1 220px">CO₂-Ausstoß laut Rechnung (kg)<input data-nkco2="kg" inputmode="decimal" value="${esc(c.kg?String(c.kg).replace(".",","):"")}"></label><label style="flex:0 1 220px">CO₂-Kosten laut Rechnung (€)<input data-nkco2="eur" inputmode="decimal" value="${esc(c.eur?String(c.eur).replace(".",","):"")}"></label></div>
+    ${I?`<p style="margin:0">${num(I.perM2,1)} kg CO₂ je m² Wohnfläche (${num(I.area,1)} m²), Stufe ${I.step} (${I.band} kg). <b>Vermieter trägt ${I.landlordPct} %</b> = ${eur(I.landlordEur)}, Mieter ${I.tenantPct} %.${heat?` Der Vermieteranteil wird von „${esc(heat.kind)}“ abgezogen.`:' <span class="err">Bitte zuerst Heizkosten eintragen.</span>'}</p>`:""}</section>`;}
+function co2Letter(P,h,r){const I=co2Info(P,h);if(!I)return "";const share=r.total>0?null:null;void share;
+  return `<h2 style="font-size:16px">Aufteilung der CO₂-Kosten (CO2KostAufG)</h2><table><tbody><tr><td>CO₂-Ausstoß des Gebäudes</td><td class="n">${num(I.kg)} kg</td></tr><tr><td>Wohnfläche des Gebäudes</td><td class="n">${num(I.area,1)} m²</td></tr><tr><td>CO₂-Ausstoß je m² und Jahr</td><td class="n">${num(I.perM2,1)} kg</td></tr><tr><td>Einstufung</td><td class="n">Stufe ${I.step} (${I.band} kg/m²)</td></tr><tr><td>CO₂-Kosten des Gebäudes</td><td class="n">${eur(I.eur)}</td></tr><tr><td>Anteil Vermieter ${I.landlordPct} %, nicht umgelegt</td><td class="n">${eur(I.landlordEur)}</td></tr><tr><td>Anteil Mieter ${I.tenantPct} %, in den Heizkosten enthalten</td><td class="n">${eur(I.eur-I.landlordEur)}</td></tr></tbody></table>`;}
+// Monatliche Verbrauchsinformation (§ 6a HeizkostenV): letzter Monat, Vormonat, Vorjahresmonat, Durchschnitt im Haus
+const HEAT_TYPES=["Wärme","Heizkostenverteiler","Wasser warm"];
+function monthUse(m,ym){const s=addDays(`${ym}-01`,-1);const e=iso(new Date(Number(ym.slice(0,4)),Number(ym.slice(5,7)),0));const rs=m.readings||[];if(rs.length<2)return null;
+  const first=[...rs].sort((a,b)=>a.d.localeCompare(b.d))[0].d,last=[...rs].sort((a,b)=>b.d.localeCompare(a.d))[0].d;if(first>s||last<e)return null;return Math.max(0,readingAt(m,e)-readingAt(m,s));}
+const prevYm=(ym,n=1)=>{const d=new Date(Number(ym.slice(0,4)),Number(ym.slice(5,7))-1-n,1);return iso(d).slice(0,7);};
+function heatInfo(u,ym){ym=ym||prevYm(today().slice(0,7));const out=[];
+  u.meters.filter(m=>HEAT_TYPES.includes(m.type)).forEach(m=>{const v=monthUse(m,ym);if(v==null)return;const unit=(METER_TYPES.find(x=>x[0]===m.type)||[])[1]||"";
+    const peers=S.units.filter(x=>x.hnr===u.hnr&&!x.pseudo&&Number(x.size)>0).map(x=>{const mm=x.meters.find(y=>y.type===m.type);const vv=mm?monthUse(mm,ym):null;return vv==null?null:vv/Number(x.size);}).filter(x=>x!=null);
+    const avg=peers.length>1&&Number(u.size)>0?peers.reduce((a,b)=>a+b,0)/peers.length*Number(u.size):null;out.push({m,unit,v,prev:monthUse(m,prevYm(ym)),ly:monthUse(m,prevYm(ym,12)),avg});});
+  return {ym,rows:out};}
+const ymLabel=ym=>new Date(Number(ym.slice(0,4)),Number(ym.slice(5,7))-1,15).toLocaleDateString("de-DE",{month:"long",year:"numeric"});
+function heatInfoBox(u){const H=heatInfo(u);if(!H.rows.length)return "";const cmp=(a,b)=>b==null?"–":`${num(b)} (${a>b?"+":""}${num((a-b)/(b||1)*100)} %)`;
+  return `<section class="box"><h3>Dein Verbrauch im ${esc(ymLabel(H.ym))}</h3><div class="tbl"><table><thead><tr><th>Zähler</th><th class="num">${esc(ymLabel(H.ym).split(" ")[0])}</th><th class="num">Vormonat</th><th class="num">Vorjahresmonat</th><th class="num">Durchschnitt im Haus</th></tr></thead><tbody>
+  ${H.rows.map(r=>`<tr><td>${esc(r.m.type)}</td><td class="num"><b>${num(r.v)} ${esc(r.unit)}</b></td><td class="num">${cmp(r.v,r.prev)}</td><td class="num">${cmp(r.v,r.ly)}</td><td class="num">${r.avg!=null?num(r.avg)+" "+esc(r.unit):"–"}</td></tr>`).join("")}</tbody></table></div>
+  <p class="small muted" style="margin:0">Monatliche Verbrauchsinformation nach § 6a Heizkostenverordnung. Der Durchschnitt ist auf deine Wohnfläche umgerechnet.</p></section>`;}
+function sendHeatInfos(){const ym=prevYm(today().slice(0,7));let n=0;
+  S.units.filter(u=>!u.pseudo&&u.tenant).forEach(u=>{const H=heatInfo(u,ym);if(!H.rows.length)return;const t=tenantOf(u);if(!t||!t.active)return;
+    S.messages.push({id:BE.uuid(),unit:u.id,from:"landlord",text:`Deine Verbrauchsinformation für ${ymLabel(ym)}: ${H.rows.map(r=>`${r.m.type} ${num(r.v)} ${r.unit}${r.prev!=null?` (Vormonat ${num(r.prev)})`:""}${r.ly!=null?`, Vorjahr ${num(r.ly)}`:""}${r.avg!=null?`, Hausdurchschnitt ${num(r.avg)}`:""}`).join("; ")}. Details unter „Zähler“.`,at:Date.now(),unreadT:true});n++;});
+  S.heatInfoSent=S.heatInfoSent||{};S.heatInfoSent[ym]=today();return {n,ym};}
+// Wohnungsgeberbestätigung (§ 19 Bundesmeldegesetz)
+function wgbLetter(u,t,tc){const h=S.house||{};const town=[h.postcode,h.town].filter(Boolean).join(" ")||h.city||"";
+  return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Wohnungsgeberbestätigung ${esc(t.name)}</title><style>body{font:15px/1.6 -apple-system,Segoe UI,sans-serif;max-width:720px;margin:30px auto;padding:0 20px;color:#111}h1{font-size:22px}table{width:100%;border-collapse:collapse}td{padding:8px;border-bottom:1px solid #ccc;vertical-align:top}td:first-child{width:40%;color:#444}[contenteditable]{background:#fffbe6;outline:1px dashed #c9a400;padding:0 3px}.sig{margin-top:60px;border-top:1px solid #111;width:60%;padding-top:4px;font-size:13px}@media print{[contenteditable]{background:none;outline:none}.hint{display:none}}</style></head><body>
+  <p class="hint" style="font-size:13px;color:#7a5c00">Gelb markierte Felder kannst du vor dem Drucken anklicken und ändern.</p>
+  <h1>Wohnungsgeberbestätigung nach § 19 Bundesmeldegesetz</h1>
+  <table><tbody><tr><td>Wohnungsgeber (Name, Anschrift)</td><td contenteditable>${esc(h.name||"")}<br>${esc(h.street||"")}, ${esc(town)}</td></tr>
+  <tr><td>Eigentümer, falls nicht Wohnungsgeber</td><td contenteditable>&nbsp;</td></tr>
+  <tr><td>Art des Vorgangs</td><td>Einzug</td></tr><tr><td>Datum des Einzugs</td><td contenteditable>${fmtD(tc?.from||u.lease?.start||today())}</td></tr>
+  <tr><td>Anschrift der Wohnung</td><td contenteditable>${esc(street())} ${esc(u.hnr)}, ${esc(short(u))}<br>${esc(town)}</td></tr>
+  <tr><td>Meldepflichtige Personen</td><td contenteditable>${esc(t.name)}</td></tr></tbody></table>
+  <p>Ich bestätige mit meiner Unterschrift den Einzug der oben genannten Person(en) in die bezeichnete Wohnung.</p>
+  <p style="font-size:13px;color:#444">Hinweis: Es ist verboten, eine Wohnanschrift für eine Anmeldung anzubieten oder zur Verfügung zu stellen, wenn ein tatsächlicher Bezug der Wohnung weder stattfindet noch beabsichtigt ist. Ein Verstoß kann als Ordnungswidrigkeit mit einer Geldbuße bis 50.000 € geahndet werden (§ 19 Abs. 6, § 54 BMG).</p>
+  <div class="sig">Ort, Datum, Unterschrift des Wohnungsgebers</div></body></html>`;}
+function openHtml(html){const w=window.open("","_blank");if(w){w.document.write(html);w.document.close();}else toast("Bitte Pop-ups erlauben.");}
+function wirePflicht(){
+  on("[data-nkco2]","change",(e,i)=>change(()=>{const {P}=nkPeriod();P.co2=P.co2||{};P.co2[i.dataset.nkco2]=parseAmt(i.value)||0;}));
+  on("#heatsend","click",()=>{let r;change(()=>{r=sendHeatInfos();});toast(r.n?`Verbrauchsinformation ${ymLabel(r.ym)} an ${r.n} Mietparteien gesendet.`:"Für den letzten Monat fehlen Zählerstände.");});
+  on("[data-wgb]","click",(e,b)=>{const u=unitById(b.dataset.wgb);const t=tenantOf(u);if(!t)return;const tc=(u.tenancies||[]).find(x=>x.tenant===t.id&&!x.to);openHtml(wgbLetter(u,t,tc));});
 }
 
 S=blank();
