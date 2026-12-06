@@ -2529,13 +2529,13 @@ function autoLabel(){document.querySelectorAll("#view input:not([type=hidden]), 
   el.setAttribute("aria-label",l.slice(0,80));});}
 // ---------- Bescheinigungen für Mieter (Mietbescheinigung, Mietschuldenfreiheit, Wohnungsgeberbestätigung) ----------
 // Mieter fordert in "Meine Wohnung" an (Meldung kind "cert"), Vermieter erstellt sie mit einem Klick aus den Vertragsdaten.
-const CERT_TYPES={miete:"Mietbescheinigung",frei:"Mietschuldenfreiheitsbescheinigung",wgb:"Wohnungsgeberbestätigung (Meldebehörde)"};
-const CERT_HINT={miete:"z. B. für Wohngeld, Jobcenter, BAföG oder eine Behörde",frei:"z. B. für eine neue Wohnung",wgb:"für die Anmeldung beim Einwohnermeldeamt"};
-function certForm(){return `<section class="box"><h3>Bescheinigung anfordern</h3><p class="small muted" style="margin:0">Dein Vermieter bekommt die Anfrage und kann die Bescheinigung mit einem Klick aus deinem Mietvertrag erstellen. Sie landet dann bei deinen Dokumenten.</p>
+const CERT_TYPES={miete:"Mietbescheinigung",frei:"Mietschuldenfreiheitsbescheinigung",wgb:"Wohnungsgeberbestätigung (Meldebehörde)",belege:"Belegeinsicht zur Nebenkostenabrechnung"};
+const CERT_HINT={miete:"z. B. für Wohngeld, Jobcenter, BAföG oder eine Behörde",frei:"z. B. für eine neue Wohnung",wgb:"für die Anmeldung beim Einwohnermeldeamt",belege:"Übersicht der Kosten und Termin für die Einsicht"};
+function certForm(){return `<section class="box"><h3>Bescheinigung oder Belegeinsicht anfordern</h3><p class="small muted" style="margin:0">Dein Vermieter bekommt die Anfrage und kann die Bescheinigung mit einem Klick aus deinem Mietvertrag erstellen. Sie landet dann bei deinen Dokumenten.</p>
   <form class="add" id="f-cert" style="border:0;padding:0"><label style="flex:2 1 240px">Art<select name="type">${Object.entries(CERT_TYPES).map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join("")}</select></label>
   <label style="flex:2 1 240px">Wofür (optional)<input name="purpose" maxlength="120" placeholder="z. B. Wohngeldantrag"></label><button class="primary" type="submit">Anfordern</button></form></section>`;}
 function certRow(u){const c=S.damages.filter(d=>d.unit===u.id&&d.kind==="cert");const open=c.filter(d=>d.status!=="erledigt");
-  return `<button type="button" class="srow" id="certbtn"><span class="dot ${open.length?"p-warn":c.length?"p-ok":"p-mute"}"></span><span class="sm"><b>Bescheinigung</b><span>${open.length?`${open.length===1?"Anfrage liegt":"Anfragen liegen"} beim Vermieter`:c.length?"Erstellt, bei den Dokumenten":"Mietbescheinigung, Mietschuldenfreiheit, Wohnungsgeberbestätigung"}</span></span><span></span><span class="go">›</span></button>`;}
+  return `<button type="button" class="srow" id="certbtn"><span class="dot ${open.length?"p-warn":c.length?"p-ok":"p-mute"}"></span><span class="sm"><b>Bescheinigung</b><span>${open.length?`${open.length===1?"Anfrage liegt":"Anfragen liegen"} beim Vermieter`:c.length?"Erstellt, bei den Dokumenten":"Mietbescheinigung, Mietschuldenfreiheit, Belegeinsicht"}</span></span><span></span><span class="go">›</span></button>`;}
 function certLetter(type,u,t,tc){const L=u.lease||{};const cold=Number(L.cold)||0,nk=Number(L.nk)||0;const tail=`<p class="sig">Mit freundlichen Grüßen<br><br>______________________<br>${esc(S.house.name||"")}</p><p class="m">Erstellt mit Hauswerk am ${fmtD(today())}.</p></body></html>`;
   if(type==="miete")return letterHead(u,t,"Mietbescheinigung")+`<h1 style="font-size:20px">Mietbescheinigung</h1><p>Hiermit bestätigen wir das folgende Mietverhältnis:</p>
     <table><tr><td>Mieter</td><td><b>${esc(t.name)}</b></td></tr><tr><td>Wohnung</td><td>${esc(street())} ${esc(u.hnr||"")}, ${esc(short(u))}</td></tr><tr><td>Wohnfläche</td><td>${num(u.size,1)} m²${u.rooms?`, ${esc(String(u.rooms))} Zimmer`:""}</td></tr>
@@ -2545,6 +2545,10 @@ function certLetter(type,u,t,tc){const L=u.lease||{};const cold=Number(L.cold)||
   if(type==="frei")return letterHead(u,t,"Mietschuldenfreiheitsbescheinigung")+`<h1 style="font-size:20px">Mietschuldenfreiheitsbescheinigung</h1>
     <p>Hiermit bestätigen wir, dass ${esc(t.name)} die Wohnung ${esc(street())} ${esc(u.hnr||"")}, ${esc(short(u))} seit ${tc?.from?fmtD(tc.from):"–"} gemietet hat und bis heute keine Rückstände aus Miete oder Betriebskosten bestehen.</p>
     <p>Monatliche Gesamtmiete: ${eur(cold+nk)}. Stand: ${fmtD(today())}.</p>`+tail;
+  if(type==="belege"){const y=String(new Date().getFullYear()-1);const P=(nkState().periods||{})[y+"|"+(u.hnr||"")];const costs=P?.costs||[];
+    return letterHead(u,t,"Belegeinsicht")+`<h1 style="font-size:20px">Ihre Belegeinsicht zur Betriebskostenabrechnung ${esc(y)}</h1><p>Sie haben das Recht, die Rechnungen und Verträge zur Abrechnung einzusehen (§ 259 BGB). Hier die Übersicht der Kosten des Hauses:</p>
+    ${costs.length?`<table><tr><th style="text-align:left">Kostenart</th><th style="text-align:right">Betrag Haus</th></tr>${costs.map(c=>`<tr><td>${esc(c.kind)}</td><td style="text-align:right">${eur(Number(c.amount)||0)}</td></tr>`).join("")}</table>`:"<p>Für dieses Jahr sind noch keine Kosten erfasst.</p>"}
+    <p>Die Originalbelege können Sie nach Absprache bei uns einsehen. Bitte schlagen Sie uns dafür zwei Termine vor; gern schicken wir Ihnen einzelne Belege auch als Kopie.</p>`+tail;}
   return wgbLetter(u,t,tc);}
 function certAdmin(d){const c=d.cert||{};if(d.status==="erledigt")return `<div class="callout">${c.sent?`Erstellt am ${fmtD(c.sent)} und an den Mieter gesendet.`:"Erledigt."}</div>`;
   const u=unitById(d.unit);const t=tenantOf(u);if(!t)return `<div class="callout warnc">Für diese Wohnung ist kein aktueller Mieter eingetragen.</div>`;
