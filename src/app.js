@@ -10,8 +10,8 @@ const daysUntil=s=>Math.round((D(s)-D(today()))/864e5);
 const fmtD=s=>s?D(s).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric"}):"–";
 const fmtDay=s=>D(s).toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"short"});
 const fmtT=ts=>new Date(ts).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
-const eur=n=>(Number(n)||0).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
-const eur0=n=>(Number(n)||0).toLocaleString("de-DE",{style:"currency",currency:"EUR",maximumFractionDigits:0});
+const eur=n=>((Math.round((Number(n)||0)*100)/100)||0).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
+const eur0=n=>(Math.round(Number(n)||0)||0).toLocaleString("de-DE",{style:"currency",currency:"EUR",maximumFractionDigits:0});
 const num=(n,d=0)=>(Number(n)||0).toLocaleString("de-DE",{maximumFractionDigits:d,minimumFractionDigits:d});
 const mondayOf=s=>{const x=D(s);const wd=(x.getDay()+6)%7;x.setDate(x.getDate()-wd);return iso(x)};
 const weekNo=s=>{const d=D(s);d.setDate(d.getDate()+3-(d.getDay()+6)%7);const w1=new Date(d.getFullYear(),0,4);return 1+Math.round(((d-w1)/864e5-3+(w1.getDay()+6)%7)/7)};
@@ -315,7 +315,7 @@ const V={};
 V["v-start"]=()=>{
   const occ=occupied().length;const open=S.damages.filter(d=>d.status!=="erledigt");const unread=S.messages.filter(m=>m.unread&&m.from==="tenant").length;
   const wd=wasteDates(2)[0];const cws=houses().map(h=>({h,w:cleaningWeeks(1,h)[0]})).filter(x=>x.w);
-  return `<div><div class="eyebrow">${esc(S.house.name)}, ${esc(S.house.city)}</div><h2>Übersicht</h2></div>${startBox()}${rentHints()}
+  return `<div><div class="eyebrow">${esc([S.house.name,S.house.city].filter(Boolean).join(", "))}</div><h2>Übersicht</h2></div>${startBox()}${rentHints()}
   <div class="kpis">
     <a class="kpi kbtn" href="#v-units"><span class="l">Wohnungen</span><span class="v">${occ}/${S.units.length}</span><span class="s">vermietet</span></a>
     <button type="button" class="kpi kbtn" data-sheet="ll-dmg"><span class="l">Offene Schäden</span><span class="v ${open.length?"warn":"ok"}">${open.length}</span><span class="s">${open.filter(d=>d.urgency==="dringend").length} dringend <span class="go">›</span></span></button>
@@ -336,9 +336,10 @@ V["v-units"]=()=>{
   if(state.unit) return unitDetail(unitById(state.unit));
   const hs=houses();const H=state.uh&&hs.includes(state.uh)?state.uh:"";const q=(state.uq||"").toLowerCase();
   const shown=sortUnits(S.units.filter(u=>!H||u.hnr===H));
-  return `<div><div class="eyebrow">${esc(S.house.name)}, ${esc(S.house.city)}</div><h2>Wohnungen</h2></div>
+  return `<div><div class="eyebrow">${esc([S.house.name,S.house.city].filter(Boolean).join(", "))}</div><h2>Wohnungen</h2></div>
   <div class="row"><button type="button" class="primary" id="unitnewbtn">+ Wohnung anlegen</button><button type="button" id="impbtn">Aus Excel oder anderem Programm übernehmen</button><button type="button" id="exportcsv">Exportieren</button></div>${state.impopen?impBox():""}${state.unitnew?`<section class="box"><form class="add" id="f-unitnew" style="border:0;padding:0"><label style="flex:0 1 120px">Hausnummer<input name="hnr" required value="${esc(houses()[0]||"")}"></label><label style="flex:2 1 200px">Lage<input name="label" required placeholder="z. B. 2. OG links"></label><label style="flex:1 1 160px">Etage<select name="floor"><option>Erdgeschoss</option><option>1. Obergeschoss</option><option>2. Obergeschoss</option><option>3. Obergeschoss</option><option>Dachgeschoss</option><option>Untergeschoss</option></select></label><label style="flex:0 1 110px">m²<input name="size" type="number" min="0" step="0.1"></label><label style="flex:0 1 110px">Zimmer<input name="rooms" type="number" min="0" step="0.5"></label><button class="primary" type="submit">Anlegen</button></form></section>`:""}
-  <section class="box filterbox"><div class="fstep"><span class="fnum">1</span><span class="flabel">Hausnummer</span></div>
+  ${S.units.length?"":`<section class="box"><p style="margin:0">Noch keine Wohnungen. Leg die erste an oder übernimm deine Liste aus Excel oder deinem bisherigen Programm.</p></section>`}
+  <section class="box filterbox" ${S.units.length?"":"hidden"}><div class="fstep"><span class="fnum">1</span><span class="flabel">Hausnummer</span></div>
     <div class="seg tabs hnrs"><button type="button" data-uh="" aria-pressed="${!H}">Alle <small>${S.units.length}</small></button>${hs.map(h=>`<button type="button" data-uh="${esc(h)}" aria-pressed="${h===H}">${esc(h)} <small>${S.units.filter(u=>u.hnr===h).length}</small></button>`).join("")}</div>
     <div class="fstep"><span class="fnum">2</span><label class="flabel" for="uq">Name</label></div>
     <input id="uq" type="search" placeholder="Mieter oder Wohnung suchen, z. B. Krause" value="${esc(state.uq||"")}" autocomplete="off">
@@ -349,7 +350,7 @@ V["v-units"]=()=>{
     <span class="utenant" style="margin-top:0">Nr. ${esc(u.hnr)} · ${esc(short(u))}</span>
     <span class="small muted">${esc(u.floor)} · ${u.size} m² · ${u.rooms} Zimmer</span>
     <span class="small muted">${u.lease&&t?eur(u.lease.cold)+" kalt + "+eur(u.lease.nk)+" NK":"Mieter einladen"}</span></button>`}).join("")}</div></section>`}).join("")}
-  <section class="box"><h3>Gemeinschaftszähler</h3>${S.houseMeters.map(m=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(m.type)}</div><div class="d mono">${esc(m.no)}</div></div><a class="btn" href="#v-meter">Verlauf</a></div>`).join("")}</section>`;
+  <section class="box"><h3>Gemeinschaftszähler</h3>${S.houseMeters.map(m=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(m.type)}</div><div class="d mono">${esc(m.no)}</div></div><a class="btn" href="#v-meter">Verlauf</a></div>`).join("")||'<p class="muted small" style="margin:0">Noch keine Zähler für das ganze Haus (z. B. Allgemeinstrom, Hauswasser). Anlegen unter Zähler.</p>'}</section>`;
 };
 function unitDetail(u){
   const t=tenantOf(u);const tabs=[["akte","Lebensakte"],["uebergabe","Übergabe"],["mieter","Mieter & Zugang"],["vertrag","Mietvertrag"],["zaehler","Zähler"],["strom","Sicherungen"],["ausstattung","Ausstattung"],["docs","Dokumente"],["daten","Bearbeiten"]].filter(([k])=>hasMod({uebergabe:"uebergabe",zaehler:"zaehler"}[k]));
@@ -840,7 +841,7 @@ const jOpen=()=>[...(S.assign||[]).filter(a=>a.to==="janitor"&&a.status==="offen
 function reportsList(n){const r=[...(S.reports||[])].sort((a,b)=>b.at-a.at).slice(0,n);return `<div class="list">${r.map(x=>`<div class="item" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="pill p-mute">${esc(x.kind)}</span><div><div class="t">${esc(x.title)}</div><div class="d">${esc(x.text)}${x.material?" · Material: "+esc(x.material):""}</div>${x.photo?`<button type="button" class="dphoto" data-rphoto="${x.id}" style="max-width:140px;margin-top:6px"><img src="${esc(x.photo)}" alt="Foto zum Bericht"></button>`:""}</div><span class="small muted" style="text-align:right">${esc(fmtT(x.at))}<br>${x.min?x.min+" Min.":""}</span></div>`).join("")||'<p class="muted small">Noch keine Berichte.</p>'}</div>`}
 V["h-start"]=()=>{
   const o=jOpen();const over=o.filter(x=>daysUntil(x.due)<0).length;const mins=(S.reports||[]).filter(r=>Date.now()-r.at<30*864e5).reduce((s,r)=>s+(r.min||0),0);
-  return `<div><div class="eyebrow">${esc(S.house.name)}, ${esc(S.house.city)}</div><h2>Hallo ${esc(S.janitor.name)}</h2></div>
+  return `<div><div class="eyebrow">${esc([S.house.name,S.house.city].filter(Boolean).join(", "))}</div><h2>Hallo ${esc(S.janitor.name)}</h2></div>
   <div class="kpis"><button type="button" class="kpi kbtn" data-sheet="j-open"><span class="l">Offen</span><span class="v ${o.length?"warn":"ok"}">${o.length}</span><span class="s">Aufgaben und Schäden <span class="go">›</span></span></button>
   <button type="button" class="kpi kbtn" data-sheet="j-over"><span class="l">Überfällig</span><span class="v ${over?"bad":"ok"}">${over}</span><span class="s">bitte zuerst <span class="go">›</span></span></button>
   <div class="kpi"><span class="l">Letzte 30 Tage</span><span class="v">${num(mins/60,1)} h</span><span class="s">${(S.reports||[]).filter(r=>Date.now()-r.at<30*864e5).length} Berichte</span></div></div>
@@ -884,7 +885,7 @@ const ago=ts=>{const m=Math.round((Date.now()-ts)/6e4);return m<60?`vor ${Math.m
 const tel=p=>`<a class="telbtn" href="tel:${esc(String(p).replace(/\s/g,""))}">${esc(p)}</a>`;
 V["v-sos"]=()=>{
   const E=S.emerg;const own=S.role==="owner";const AD=own?S.home:S.house;const crafts=S.crafts.filter(c=>c.emergency);
-  return `<div class="row spread"><div><div class="eyebrow">${esc(AD.name)}, ${esc(AD.city)}</div><h2>Notdienste</h2></div><div class="row"></div></div>
+  return `<div class="row spread"><div><div class="eyebrow">${esc([AD.name,AD.city].filter(Boolean).join(", "))}</div><h2>Notdienste</h2></div><div class="row"></div></div>
   <section class="box sosbox"><h3>Notruf</h3><div class="sosgrid">${E.general.map(g=>`<div class="sos"><span>${esc(g.label)}</span>${tel(g.phone)}</div>`).join("")}</div></section>
   <section class="box"><div class="row spread"><h3>Störungsnummern der Versorger</h3>${S.demo?'<span class="pill p-ok">echt, für 99887 Georgenthal geprüft</span>':""}</div>
     <div class="ftbl"><table class="keep emtbl"><thead><tr><th>Bereich</th><th>Zuständig</th><th>Telefon</th>${own?"":'<th class="c-vis">Mieter</th>'}</tr></thead><tbody>
@@ -1087,7 +1088,7 @@ function render(){
   $("#view").innerHTML=`<div style="display:flex;flex-direction:column;gap:18px">${V[r]()}</div>`;
   document.querySelectorAll("#view table:not(.keep)").forEach(t=>{const hs=[...t.querySelectorAll("thead th")].map(h=>h.textContent.trim());t.classList.add("rs");t.querySelectorAll("tbody tr").forEach(tr=>[...tr.children].forEach((td,i)=>{td.setAttribute("data-label",hs[i]||"");td.innerHTML=`<span class="cv">${td.innerHTML}</span>`;}));});
   if(S.role!==S.session.role||(S.session.role==="tenant"&&S.tenantView!==S.session.tenantId)){$("#view").insertAdjacentHTML("afterbegin",`<div class="prevnote" style="margin-bottom:12px">Vorschau: So sieht es ${esc(S.role==="tenant"?me()?.name:ROLE_LABEL[S.role])} <button type="button" class="mini" data-endprev>Vorschau beenden</button></div>`);}
-  wire();
+  wire();autoLabel();
   if(state.focus){const id=state.focus;state.focus=null;const el=document.querySelector(`[data-aform="${id}"],[data-dform="${id}"],[data-status="${id}"],[data-focus="${id}"]`);const box=el&&el.closest(".box");if(box){box.classList.add("flash");box.scrollIntoView({block:"center"});setTimeout(()=>box.classList.remove("flash"),2200);}}
 }
 function fd(f){return Object.fromEntries(new FormData(f).entries())}
@@ -1129,7 +1130,7 @@ function wire(){
   on("#f-dmg","submit",async(e,f)=>{e.preventDefault();const d=fd(f);const file=f.querySelector("[name=photo]").files[0];let photo="";
     if(file){const b=await shrink(file,1200);photo=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b);});}
     change(()=>{S.damages.unshift({id:uid(),unit:myUnit().id,title:d.title,desc:d.desc||"",area:d.area,urgency:d.urgency,status:"gemeldet",at:Date.now(),craft:"",photo,log:[{s:"gemeldet",at:Date.now()}]});state.tdNew=false;state.tdf="alle";});toast("Gemeldet. Dein Vermieter wurde benachrichtigt.");});
-  on("#f-mread","submit",(e,f)=>{e.preventDefault();const d=fd(f);const m=myUnit().meters.find(x=>x.id===d.m);change(()=>m.readings.push({d:today(),v:Number(d.v),by:me().name+" (von Hand)"}));toast("Zählerstand gespeichert.");});
+  on("#f-mread","submit",(e,f)=>{e.preventDefault();const d=fd(f);const m=myUnit().meters.find(x=>x.id===d.m);const v=deNum(d.v);const err=readingErr(m,v,today());if(err){toast(err);return;}change(()=>addReading(m,{d:today(),v,by:me().name+" (von Hand)"}));toast("Zählerstand gespeichert.");});
   on("#m-photo","change",async(e,inp)=>{const file=inp.files[0];if(!file)return;const blob=await shrink(file,1600);state.mscan={preview:URL.createObjectURL(blob),msg:"Lese den Zähler…"};render();
     const s=await getSample();let lim=null;try{lim=s&&await s.limits();}catch(err){}
     if(!s||!lim?.images){state.mscan.msg="Automatisches Lesen kommt bald. Trag den Stand unten von Hand ein.";render();return;}
@@ -1138,7 +1139,7 @@ function wire(){
       state.mscan={...state.mscan,ready:true,type:r.art,no:r.zaehlernummer,value:Number(r.stand)||0,meter:m?.id||"",msg:"Erkannt. Bitte kurz prüfen:"};}
     catch(err){state.mscan.msg="Das Foto konnte nicht gelesen werden. Versuch es näher und ohne Spiegelung, oder trag den Stand von Hand ein.";}
     render();});
-  on("#mc-ok","click",()=>{const u=myUnit();const m=u.meters.find(x=>x.id===$("#mc-m").value);const v=Number($("#mc-v").value);if(!m||!v)return;change(()=>{m.readings.push({d:today(),v,by:me().name+" (Foto)"});state.meterId=m.id;state.mscan=null;});toast("Zählerstand übernommen. Dein Vermieter sieht ihn sofort.");});
+  on("#mc-ok","click",()=>{const u=myUnit();const m=u.meters.find(x=>x.id===$("#mc-m").value);const v=deNum($("#mc-v").value);if(!m)return;const err=readingErr(m,v,today());if(err){toast(err);return;}change(()=>{addReading(m,{d:today(),v,by:me().name+" (Foto)"});state.meterId=m.id;state.mscan=null;});toast("Zählerstand übernommen. Dein Vermieter sieht ihn sofort.");});
   on("#mc-no","click",()=>{state.mscan=null;render();});
   on("[data-odone]","click",(e,b)=>{change(()=>{const t=H_().tasks.find(x=>x.id===b.dataset.odone);t.last=today();});toast("Erledigt. Nächster Termin ist eingetragen.");});
   on("#f-otask","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>H_().tasks.push({id:uid(),title:d.title,cat:d.cat,months:Number(d.months)||12,last:today(),craft:d.craft}));toast("Aufgabe angelegt.");});
@@ -1418,7 +1419,7 @@ function wireExtra(){
   on("#unitdel","click",(e,b)=>{const u=unitById(state.unit);if(u.tenant){toast("Erst den Auszug des Mieters eintragen.");return;}if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Wirklich löschen? Nochmal tippen";return;}
     change(()=>{S.units=S.units.filter(x=>x.id!==u.id);S.unitLog=S.unitLog.filter(x=>x.unit!==u.id);S.tenants=S.tenants.filter(t=>t.unit!==u.id);state.unit=null;});toast("Wohnung gelöscht.");});
   on("#f-meternew","submit",(e,f)=>{e.preventDefault();const d=fd(f);const list=state.unit?unitById(state.unit).meters:S.role==="owner"?S.home.meters:S.houseMeters;change(()=>list.push({id:BE.uuid(),type:d.type,no:d.no.trim(),unit:d.unit,price:Number(String(d.price).replace(",","."))||0,readings:d.v?[{d:d.d||today(),v:Number(String(d.v).replace(",",".")),by:"Erstablesung"}]:[]}));toast("Zähler angelegt.");});
-  on("#f-reading","submit",(e,f)=>{e.preventDefault();const d=fd(f);const all=[...S.units.flatMap(u=>u.meters),...S.houseMeters,...(S.home?.meters||[])];const m=all.find(x=>x.id===d.m);if(!m)return;change(()=>m.readings.push({d:d.d||today(),v:Number(String(d.v).replace(",",".")),by:S.session.name||"Ablesung"}));toast("Zählerstand gespeichert.");});
+  on("#f-reading","submit",(e,f)=>{e.preventDefault();const d=fd(f);const all=[...S.units.flatMap(u=>u.meters),...S.houseMeters,...(S.home?.meters||[])];const m=all.find(x=>x.id===d.m);if(!m)return;{const v=deNum(d.v),dd=d.d||today();const err=readingErr(m,v,dd);if(err){toast(err);return;}}change(()=>addReading(m,{d:d.d||today(),v:deNum(d.v),by:S.session.name||"Ablesung"}));toast("Zählerstand gespeichert.");});
   on("#f-circnew","submit",(e,f)=>{e.preventDefault();const d=fd(f);const c={no:d.no.trim(),rating:d.rating.trim(),label:d.label.trim(),fi:!!d.fi};if(state.unit&&S.role==="landlord")change(()=>unitById(state.unit).circuits.push(c));else change(()=>S.home.circuits.push({...c,area:d.area.trim()||"Hauptverteiler",parent:d.parent||""}));toast("Eingetragen.");});
   on("[data-circdel]","click",(e,b)=>{const i=Number(b.dataset.circdel);const list=state.unit&&S.role==="landlord"?unitById(state.unit).circuits:S.home.circuits;change(()=>list.splice(i,1));});
   on("#f-devnew","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>unitById(state.unit).devices.push({name:d.name.trim(),info:d.info.trim()}));});
@@ -2087,7 +2088,7 @@ function wegAcctLetters(y,only){const C=wegAcctCalc(y);return wegDoc(`Jahresabre
   <tr><td>Zuführung Erhaltungsrücklage</td><td>${esc(WEG_KEYS.mea)}</td><td class="n">${eur(C.resSoll)}</td><td class="n">${eur(r.res)}</td></tr><tr class="s"><td colspan="3">Ihr Anteil gesamt</td><td class="n">${eur(r.soll)}</td></tr><tr><td colspan="3">Von Ihnen gezahltes Hausgeld</td><td class="n">${eur(r.paid)}</td></tr>
   <tr class="s"><td colspan="3">${r.diff>=0?"Guthaben":"Nachzahlung"}</td><td class="n">${eur(Math.abs(r.diff))}</td></tr></tbody></table>
   <p>Beschlossen wird nach § 28 Abs. 2 WEG nur über die Nachschüsse oder die Anpassung der Vorschüsse, also über die Zeile „${r.diff>=0?"Guthaben":"Nachzahlung"}“.</p><p>${fmtD(today())}</p></div>`),
-  `<div class="pg"><h1>Vermögensbericht ${esc(y)} (§ 28 Abs. 4 WEG)</h1><table><tbody><tr><td>Erhaltungsrücklage am 1.1.</td><td class="n">${eur(C.rStart)}</td></tr><tr><td>Zuführung</td><td class="n">${eur(C.resSoll)}</td></tr><tr><td>Entnahmen</td><td class="n">−${eur(C.rOut)}</td></tr><tr class="s"><td>Erhaltungsrücklage am 31.12.</td><td class="n">${eur(C.rEnd)}</td></tr>
+  `<div class="pg"><h1>Vermögensbericht ${esc(y)} (§ 28 Abs. 4 WEG)</h1><table><tbody><tr><td>Erhaltungsrücklage am 1.1.</td><td class="n">${eur(C.rStart)}</td></tr><tr><td>Zuführung</td><td class="n">${eur(C.resSoll)}</td></tr><tr><td>Entnahmen</td><td class="n">${C.rOut?"−":""}${eur(C.rOut)}</td></tr><tr class="s"><td>Erhaltungsrücklage am 31.12.</td><td class="n">${eur(C.rEnd)}</td></tr>
   <tr><td>Kontostand Gemeinschaftskonto am 31.12.</td><td class="n">${eur(C.A.bank)}</td></tr><tr><td>Offene Hausgeld-Forderungen</td><td class="n">${eur(C.rows.filter(r=>r.diff<0).reduce((s,r)=>s-r.diff,0))}</td></tr></tbody></table><p>${fmtD(today())}</p></div>`]);}
 const wegNeedsVote=t=>!/^verschiedenes|ohne beschluss/i.test(t.trim());
 function wegTopsDefault(){const y=new Date().getFullYear();return [`Genehmigung der Jahresabrechnung ${y-1}: Nachschüsse und Anpassung der Vorschüsse`,`Beschluss über den Wirtschaftsplan ${y}`,"Erhaltungsmaßnahmen am Gemeinschaftseigentum","Verschiedenes (ohne Beschluss)"].join("\n");}
@@ -2248,7 +2249,7 @@ const deNum=v=>Number(String(v??"").replace(/\./g,"").replace(",","."))||0;
 const TAX35={hw:{label:"Handwerkerleistung",rate:.2,max:1200},dl:{label:"Haushaltsnahe Dienstleistung",rate:.2,max:4000}};
 const isPlus=()=>!!(S.demo||S.plus);
 function icsEsc(s){return String(s||"").replace(/\\/g,"\\\\").replace(/[;,]/g,m=>"\\"+m).replace(/\r?\n/g,"\\n");}
-function icsFold(l){const out=[];while(l.length>70){out.push(l.slice(0,70));l=" "+l.slice(70);}out.push(l);return out.join("\r\n");}
+function icsFold(l){const enc=new TextEncoder();const out=[];let cur="",n=0;for(const ch of l){const b=enc.encode(ch).length;if(n+b>74){out.push(cur);cur=" ";n=1;}cur+=ch;n+=b;}out.push(cur);return out.join("\r\n");}
 function icsFile(evs){const st=new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d+/,"");const L=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Hauswerk//DE","CALSCALE:GREGORIAN","METHOD:PUBLISH"];
   evs.forEach(e=>{const d=e.date.replace(/-/g,"");const h=[...(e.title+e.date)].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7).toString(36);
     L.push("BEGIN:VEVENT","UID:hw-"+d+"-"+h+"@hauswerk","DTSTAMP:"+st,"DTSTART;VALUE=DATE:"+d,"DTEND;VALUE=DATE:"+addDays(e.date,1).replace(/-/g,""),"SUMMARY:"+icsEsc(e.title),...(e.desc?["DESCRIPTION:"+icsEsc(e.desc)]:[]),"TRANSP:TRANSPARENT","BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+icsEsc(e.title),"TRIGGER:"+(e.alarm||"-PT6H"),"END:VALARM","END:VEVENT");});
@@ -2386,11 +2387,14 @@ function rentHints(){const out=[];S.units.forEach(u=>{const L=u.lease,t=tenantOf
   return `<section class="box"><div class="row spread"><h3>Miete prüfen</h3><span class="small muted">${out.length} Wohnung${out.length>1?"en":""}</span></div><div class="list">${out.slice(0,4).map(x=>`<div class="item clickable" data-rentgo="${x.u.id}" tabindex="0" role="button"><span class="dot ${x.cls}"></span><div><div class="t">${esc(x.u.name)} · ${esc(tenantOf(x.u).name)}</div><div class="d">${esc(x.txt)}</div></div><span class="go">›</span></div>`).join("")}${out.length>4?`<p class="small muted" style="margin:0">und ${out.length-4} weitere</p>`:""}</div></section>`;}
 
 // Mahnungen
-function thirdWorkday(ym){let d=ym+"-01",n=0;for(;;){const wd=D(d).getDay();if(wd>0&&wd<6){n++;if(n===3)return d;}d=addDays(d,1);}}
+// Bundesweite Feiertage. Regionale fehlen; deshalb rechnet arrears() einen Tag Puffer, damit nie zu früh gemahnt wird.
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1;return `${y}-${String(mo).padStart(2,"0")}-${String(da).padStart(2,"0")}`;}
+function holidaysDE(y){const e=easter(y);return new Set([`${y}-01-01`,addDays(e,-2),addDays(e,1),`${y}-05-01`,addDays(e,39),addDays(e,50),`${y}-10-03`,`${y}-12-25`,`${y}-12-26`]);}
+function thirdWorkday(ym){const H=holidaysDE(Number(ym.slice(0,4)));let d=ym+"-01",n=0;for(;;){const wd=D(d).getDay();if(wd>0&&wd<6&&!H.has(d)){n++;if(n===3)return d;}d=addDays(d,1);}}
 function arrears(t){const cy=new Date().getFullYear();const F=finState();const ys=[String(cy)];if(F.tx.some(x=>x.type==="rent"&&x.d.startsWith(String(cy-1))))ys.unshift(String(cy-1));
   const rows=[];ys.forEach(y=>{const r=rentAccount(y).find(x=>x.t.id===t.id);if(r)r.months.forEach((m,i)=>{const ym=`${y}-${String(i+1).padStart(2,"0")}`;if(m.s>0||m.ist)rows.push({ym,s:m.s,ist:m.ist,due:thirdWorkday(ym)});});});
-  let paid=rows.reduce((a,b)=>a+b.ist,0);const open=[];rows.forEach(r=>{const take=Math.min(paid,r.s);paid-=take;const o=r2(r.s-take);if(o>0.5&&r.due<today())open.push({...r,amt:o});});
-  const rate=(BASISZINS.rate+5)/100;open.forEach(o=>{o.days=Math.max(0,Math.round((D(today())-D(o.due))/864e5));o.zins=r2(o.amt*rate*o.days/365);});
+  let paid=rows.reduce((a,b)=>a+b.ist,0);const open=[];rows.forEach(r=>{const take=Math.min(paid,r.s);paid-=take;const o=r2(r.s-take);if(o>0.5&&addDays(r.due,1)<today())open.push({...r,amt:o});});
+  const rate=(BASISZINS.rate+5)/100;open.forEach(o=>{o.days=Math.max(0,Math.round((D(today())-D(addDays(o.due,1)))/864e5));o.zins=r2(o.amt*rate*o.days/365);});
   const u=unitById(t.unit);const per=(Number(u?.lease?.cold)||0)+(Number(u?.lease?.nk)||0);const total=r2(open.reduce((a,b)=>a+b.amt,0));
   let kuend=per>0&&total>=2*per;for(let i=1;i<open.length&&!kuend;i++){if(monthPlus(open[i-1].ym+"-01",1).slice(0,7)===open[i].ym&&open[i-1].amt+open[i].amt>per)kuend=true;}
   return {open,total,zins:r2(open.reduce((a,b)=>a+b.zins,0)),kuend,per};}
@@ -2466,5 +2470,23 @@ function wireStaffChat(){
   on("[data-schatgo]","click",(e,b)=>{state.schat=b.dataset.schatgo;state.only=null;if(location.hash==="#v-msg")render();else location.hash="v-msg";setTimeout(()=>document.getElementById("staffchat")?.scrollIntoView({block:"start"}),50);});
 }
 
+
+/* ---------- Plausibilität Zählerstände ---------- */
+function readingErr(m,v,date){if(!m)return "Zähler nicht gefunden.";if(!Number.isFinite(v)||v<0)return "Bitte einen gültigen Zählerstand eingeben (0 oder größer).";
+  if(date>today())return "Das Datum liegt in der Zukunft.";
+  const rs=(m.readings||[]).slice().sort((a,b)=>a.d.localeCompare(b.d));const prev=[...rs].reverse().find(r=>r.d<=date);const next=rs.find(r=>r.d>date);
+  if(prev&&v<prev.v)return `Der Stand ist kleiner als der letzte (${num(prev.v,1)} am ${fmtD(prev.d)}). Wurde der Zähler getauscht? Dann bitte als neuen Zähler anlegen.`;
+  if(next&&v>next.v)return `Der Stand ist größer als der spätere Stand vom ${fmtD(next.d)} (${num(next.v,1)}). Bitte Datum und Wert prüfen.`;
+  return "";}
+function addReading(m,r){m.readings=(m.readings||[]).filter(x=>!(x.d===r.d&&x.v===r.v));m.readings.push(r);m.readings.sort((a,b)=>a.d.localeCompare(b.d));}
+
+if(/[?&]hwtest\b/.test(location.search))window.__hw={raiseCalc,arrears,rentAt,lastChange,thirdWorkday,holidaysDE,monthPlus,monthEnd,addMonthsD,taxCalc,icsFile,readingErr,eur,eur0,deNum,applyRaises,rentAccount,blank,render,save,get S(){return S;},set S(v){S=v;}};
+// Barrierefreiheit: Felder ohne sichtbare Beschriftung bekommen eine aus Spaltenkopf, Platzhalter oder Zeile
+function autoLabel(){document.querySelectorAll("#view input:not([type=hidden]), #view select, #view textarea").forEach(el=>{
+  if(el.closest("label")||el.getAttribute("aria-label")||(el.id&&document.querySelector(`label[for="${el.id}"]`)))return;
+  let l=el.placeholder||"";const td=el.closest("td");
+  if(td){const tr=td.parentElement;const th=td.closest("table")?.querySelectorAll("thead th")[[...tr.children].indexOf(td)];const row=tr.querySelector("td")?.textContent.trim()||"";l=[th?.textContent.trim(),row&&row!==td.textContent.trim()?row:""].filter(Boolean).join(": ")||l;}
+  if(!l)l=el.closest(".item,.row,section")?.querySelector(".t,h3,b")?.textContent.trim()||el.name||"Eingabe";
+  el.setAttribute("aria-label",l.slice(0,80));});}
 S=blank();
 boot();

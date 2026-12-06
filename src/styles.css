@@ -508,3 +508,7 @@ details summary{cursor:pointer;color:var(--accent);min-height:32px}
 .startsteps .sn{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-weight:700;color:#fff}
 .startsteps li.done .sn{background:var(--ok,#1a7f37);border-color:var(--ok,#1a7f37)}
 .startsteps li.done b{color:var(--muted);text-decoration:line-through}
+
+/* lange Wörter, Links und E-Mails brechen um statt die Seite zu verbreitern */
+#view{overflow-wrap:anywhere;word-break:normal}
+#view td,#view th{overflow-wrap:anywhere}
