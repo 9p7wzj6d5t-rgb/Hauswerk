@@ -1847,7 +1847,14 @@ function wireSolar(){
 /* ================= Gesetzliche Pflichten: CO2-Kostenaufteilung, monatliche Verbrauchsinformation, Wohnungsgeberbestätigung ================= */
 // Stufenmodell CO2KostAufG (Anlage zu §§ 5-7): kg CO2 je m² Wohnfläche und Jahr -> Anteil Vermieter in %
 const CO2_STEPS=[[12,0],[17,10],[22,20],[27,30],[32,40],[37,50],[42,60],[47,70],[52,80],[Infinity,95]];
-function co2Info(P,h){const c=P.co2||{};const kg=Number(c.kg)||0,eurC=Number(c.eur)||0;if(!kg||!eurC)return null;
+// Ab Abrechnungsjahr 2028: pauschal 50:50 bei neu eingebauter Gas-/Öl-Heizung (§ 5a) oder bestimmten Neubauten (§ 5b), dazu
+// Gasnetzentgelte zur Hälfte beim Vermieter (BGBl. 2026 I Nr. 226). Bestand bleibt beim Stufenmodell, Härtefall § 5d ebenso.
+const CO2_HALF_FROM=2028;
+function co2Half(P){return (P.co2||{}).mode==="halb"&&Number(String(P.from||"").slice(0,4))>=CO2_HALF_FROM;}
+function co2Info(P,h){const c=P.co2||{};const kg=Number(c.kg)||0,eurC=Number(c.eur)||0;
+  if(co2Half(P)){const net=Number(c.net)||0;if(!eurC&&!net)return null;const area=S.units.filter(u=>u.hnr===h&&!u.pseudo).reduce((s,u)=>s+(Number(u.size)||0),0);
+    return {half:true,kg,eur:eurC,net,area,perM2:area?kg/area:0,landlordPct:50,tenantPct:50,landlordEur:Math.round((eurC+net)*50)/100,step:"–",band:"pauschal 50:50"};}
+  if(!kg||!eurC)return null;
   const area=S.units.filter(u=>u.hnr===h&&!u.pseudo).reduce((s,u)=>s+(Number(u.size)||0),0);if(!area)return null;
   const perM2=kg/area;const idx=CO2_STEPS.findIndex(([lim])=>perM2<lim);const landlordPct=CO2_STEPS[idx][1];
   const from=idx===0?0:CO2_STEPS[idx-1][0];const to=CO2_STEPS[idx][0];
@@ -1856,9 +1863,10 @@ const co2Line=P=>P.costs.find(c=>c.kind==="Heizung")||P.costs.find(c=>c.kind==="
 function co2Box(P,h){const c=P.co2||{};const I=co2Info(P,h);const heat=co2Line(P);
   return `<section class="box"><div class="fstep"><span class="fnum">2b</span><span class="flabel">CO₂-Kosten bei Öl- oder Gasheizung (Pflicht seit 2023)</span></div>
     <p class="small muted" style="margin:0">Die Angaben stehen auf der Rechnung des Brennstofflieferanten. Ohne sie darf jeder Mieter seinen Heizkostenanteil um 3 % kürzen. Bei Fernwärme, Wärmepumpe oder Pellets leer lassen.</p>
+    ${Number(String(P.from||"").slice(0,4))>=CO2_HALF_FROM?`<div class="fields"><label style="flex:1 1 320px">Aufteilung<select data-nkco2mode><option value="">Stufenmodell nach CO₂ je m² (Bestandsheizung)</option><option value="halb" ${c.mode==="halb"?"selected":""}>50:50, neue Gas- oder Ölheizung ab 2028 oder Neubau (§ 5a/5b)</option></select></label>${c.mode==="halb"?`<label style="flex:0 1 220px">Gasnetzentgelte laut Rechnung (€)<input data-nkco2="net" inputmode="decimal" value="${esc(c.net?String(c.net).replace(".",","):"")}"></label>`:""}</div>`:""}
     <div class="fields"><label style="flex:0 1 220px">CO₂-Ausstoß laut Rechnung (kg)<input data-nkco2="kg" inputmode="decimal" value="${esc(c.kg?String(c.kg).replace(".",","):"")}"></label><label style="flex:0 1 220px">CO₂-Kosten laut Rechnung (€)<input data-nkco2="eur" inputmode="decimal" value="${esc(c.eur?String(c.eur).replace(".",","):"")}"></label></div>
-    ${I?`<p style="margin:0">${num(I.perM2,1)} kg CO₂ je m² Wohnfläche (${num(I.area,1)} m²), Stufe ${I.step} (${I.band} kg). <b>Vermieter trägt ${I.landlordPct} %</b> = ${eur(I.landlordEur)}, Mieter ${I.tenantPct} %.${heat?` Der Vermieteranteil wird von „${esc(heat.kind)}“ abgezogen.`:' <span class="err">Bitte zuerst Heizkosten eintragen.</span>'}</p>`:""}</section>`;}
-function co2Letter(P,h,r){const I=co2Info(P,h);if(!I)return "";const share=r.total>0?null:null;void share;
+    ${I&&I.half?`<p style="margin:0">Pauschale Teilung: <b>Vermieter trägt 50 %</b> der CO₂-Kosten${I.net?" und der Gasnetzentgelte":""} = ${eur(I.landlordEur)}.${heat?` Der Betrag wird von „${esc(heat.kind)}“ abgezogen.`:' <span class="err">Bitte zuerst Heizkosten eintragen.</span>'}</p>`:I?`<p style="margin:0">${num(I.perM2,1)} kg CO₂ je m² Wohnfläche (${num(I.area,1)} m²), Stufe ${I.step} (${I.band} kg). <b>Vermieter trägt ${I.landlordPct} %</b> = ${eur(I.landlordEur)}, Mieter ${I.tenantPct} %.${heat?` Der Vermieteranteil wird von „${esc(heat.kind)}“ abgezogen.`:' <span class="err">Bitte zuerst Heizkosten eintragen.</span>'}</p>`:""}</section>`;}
+function co2Letter(P,h,r){const I=co2Info(P,h);if(!I)return "";if(I.half)return `<h2 style="font-size:16px">Aufteilung der CO₂-Kosten und Gasnetzentgelte (§ 5a/5b CO2KostAufG)</h2><table><tbody><tr><td>CO₂-Kosten des Gebäudes</td><td class="n">${eur(I.eur)}</td></tr>${I.net?`<tr><td>Gasnetzentgelte</td><td class="n">${eur(I.net)}</td></tr>`:""}<tr><td>Anteil Vermieter 50 %, nicht umgelegt</td><td class="n">${eur(I.landlordEur)}</td></tr><tr><td>Anteil Mieter 50 %, in den Heizkosten enthalten</td><td class="n">${eur(I.eur+I.net-I.landlordEur)}</td></tr></tbody></table>`;const share=r.total>0?null:null;void share;
   return `<h2 style="font-size:16px">Aufteilung der CO₂-Kosten (CO2KostAufG)</h2><table><tbody><tr><td>CO₂-Ausstoß des Gebäudes</td><td class="n">${num(I.kg)} kg</td></tr><tr><td>Wohnfläche des Gebäudes</td><td class="n">${num(I.area,1)} m²</td></tr><tr><td>CO₂-Ausstoß je m² und Jahr</td><td class="n">${num(I.perM2,1)} kg</td></tr><tr><td>Einstufung</td><td class="n">Stufe ${I.step} (${I.band} kg/m²)</td></tr><tr><td>CO₂-Kosten des Gebäudes</td><td class="n">${eur(I.eur)}</td></tr><tr><td>Anteil Vermieter ${I.landlordPct} %, nicht umgelegt</td><td class="n">${eur(I.landlordEur)}</td></tr><tr><td>Anteil Mieter ${I.tenantPct} %, in den Heizkosten enthalten</td><td class="n">${eur(I.eur-I.landlordEur)}</td></tr></tbody></table>`;}
 // Monatliche Verbrauchsinformation (§ 6a HeizkostenV): letzter Monat, Vormonat, Vorjahresmonat, Durchschnitt im Haus
 const HEAT_TYPES=["Wärme","Heizkostenverteiler","Wasser warm"];
@@ -1900,6 +1908,7 @@ function showDoc(html){document.querySelector(".docov")?.remove();const ov=docum
   const close=()=>{ov.remove();document.removeEventListener("keydown",esc_);};const esc_=e=>{if(e.key==="Escape")close();};document.addEventListener("keydown",esc_);
   ov.querySelector("[data-dclose]").onclick=close;ov.querySelector("[data-dclose]").focus();}
 function wirePflicht(){
+  on("[data-nkco2mode]","change",(e,i)=>change(()=>{const {P}=nkPeriod();P.co2=P.co2||{};P.co2.mode=i.value==="halb"?"halb":"";}));
   on("[data-nkco2]","change",(e,i)=>change(()=>{const {P}=nkPeriod();P.co2=P.co2||{};P.co2[i.dataset.nkco2]=parseAmt(i.value)||0;}));
   on("#heatsend","click",()=>{let r;change(()=>{r=sendHeatInfos();});toast(r.n?`Verbrauchsinformation ${ymLabel(r.ym)} an ${r.n} Mietparteien gesendet.`:"Für den letzten Monat fehlen Zählerstände.");});
   on("[data-wgb]","click",(e,b)=>{const u=unitById(b.dataset.wgb);const t=tenantOf(u);if(!t)return;const tc=(u.tenancies||[]).find(x=>x.tenant===t.id&&!x.to);openHtml(wgbLetter(u,t,tc));});
@@ -2510,7 +2519,7 @@ function readingErr(m,v,date){if(!m)return "Zähler nicht gefunden.";if(!Number.
   return "";}
 function addReading(m,r){m.readings=(m.readings||[]).filter(x=>!(x.d===r.d&&x.v===r.v));m.readings.push(r);m.readings.sort((a,b)=>a.d.localeCompare(b.d));}
 
-if(/[?&]hwtest\b/.test(location.search))window.__hw={raiseCalc,arrears,rentAt,lastChange,thirdWorkday,holidaysDE,monthPlus,monthEnd,addMonthsD,taxCalc,icsFile,readingErr,brand,delDue,logoSrc,priceFor,parseAmt,sonderShares,dutyItems,grstNext,ppNew,unitById,eur,eur0,deNum,applyRaises,rentAccount,blank,render,save,get S(){return S;},set S(v){S=v;}};
+if(/[?&]hwtest\b/.test(location.search))window.__hw={raiseCalc,arrears,rentAt,lastChange,thirdWorkday,holidaysDE,monthPlus,monthEnd,addMonthsD,taxCalc,icsFile,readingErr,brand,delDue,logoSrc,priceFor,co2Info,parseAmt,sonderShares,dutyItems,grstNext,ppNew,unitById,eur,eur0,deNum,applyRaises,rentAccount,blank,render,save,get S(){return S;},set S(v){S=v;}};
 // Barrierefreiheit: Felder ohne sichtbare Beschriftung bekommen eine aus Spaltenkopf, Platzhalter oder Zeile
 function autoLabel(){document.querySelectorAll("#view input:not([type=hidden]), #view select, #view textarea").forEach(el=>{
   if(el.closest("label")||el.getAttribute("aria-label")||(el.id&&document.querySelector(`label[for="${el.id}"]`)))return;
