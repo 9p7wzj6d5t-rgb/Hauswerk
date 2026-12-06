@@ -191,6 +191,7 @@ function build({ prop, shared, units, tens, items }, place) {
     janitor: src.janitor || { name: "", company: "", phone: "" },
     home: src.home || defaults.home(shared),
     nk: set.nk || { periods: {} },
+    solar: set.solar || { plants: [], cfg: { feedCt: 7.9, priceCt: 35 } },
     fin: set.fin || { tx: [], rules: {}, cfg: { skr: "03", afa: {} } },
   };
   const docsByUnit = {};
@@ -227,7 +228,7 @@ function build({ prop, shared, units, tens, items }, place) {
 }
 
 // ---------- Speichern ----------
-const SETTINGS_KEYS = ["house", "waste", "crafts", "emerg", "janitor", "houseMeters", "market", "home", "nk", "fin"];
+const SETTINGS_KEYS = ["house", "waste", "crafts", "emerg", "janitor", "houseMeters", "market", "home", "nk", "fin", "solar"];
 function sharedOf(S) {
   const E = S.emerg || {};
   const tc = E.tenantCraft || {};
@@ -465,3 +466,12 @@ export const defaults = {
     waste: defaults.waste() }),
 };
 export { uuid };
+
+// Solar: Monatswerte beim Hersteller über die Edge Function "solar" abrufen
+export async function solarFetch(args) {
+  if (!configured || !sb?.functions || ctx.mode !== "live") throw new Error("Der automatische Abruf geht nur in der Online-Version, nicht in der Vorschau.");
+  const { data, error } = await sb.functions.invoke("solar", { body: args });
+  if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); }
+  if (data?.error) throw new Error(data.error);
+  return data.months || {};
+}

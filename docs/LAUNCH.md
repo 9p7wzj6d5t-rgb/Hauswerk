@@ -52,3 +52,6 @@ In GitHub unter Settings > Secrets and variables > Actions: `SUPABASE_DB_URL` un
 | Web-App für alle (auch iPhone über Safari) | 0 € |
 | Google Play | 25 $ einmalig |
 | Apple App Store | 99 $ pro Jahr, erst später |
+
+## Solar-Abruf (SolarEdge)
+`supabase functions deploy solar` (mit Anmeldeprüfung). Kostenlos im Free-Tarif. Andere Hersteller (SMA, Fronius, Huawei, Enphase) laufen vorerst über den CSV-Export ihrer Portale; Fronius' Cloud-Schnittstelle ist nur für Firmenkunden und kostenpflichtig.

@@ -1,7 +1,7 @@
 /* Layout: desktop = fixed sidebar + content column (max 1080); phone = translucent top bar + bottom tab bar. Grouped inset cards on a soft grey ground. */
 :root{
   --bg:#f5f5f7; --panel:#ffffff; --ink:#1d1d1f; --muted:#515154; --line:#e5e5ea; --soft:#f2f2f7; --fill:#ececf0;
-  --accent:#0071e3; --accent-ink:#ffffff; --accent-soft:rgba(0,113,227,.1);
+  --sun:#b97800; --accent:#0071e3; --accent-ink:#ffffff; --accent-soft:rgba(0,113,227,.1);
   --ok:#248a3d; --warn:#c93400; --bad:#d70015; --signal:#ff9f0a;
   --ok-soft:rgba(36,138,61,.12); --warn-soft:rgba(201,52,0,.11); --bad-soft:rgba(215,0,21,.1);
   --breaker:#ffffff; --rail:#d2d2d7; --bar:rgba(245,245,247,.8); --scrim:rgba(0,0,0,.6);
@@ -12,13 +12,13 @@
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#000000; --panel:#1c1c1e; --ink:#f5f5f7; --muted:#b4b4ba; --line:#38383a; --soft:#2c2c2e; --fill:#2c2c2e;
-  --accent:#0a84ff; --accent-ink:#ffffff; --accent-soft:rgba(10,132,255,.18);
+  --sun:#d18f00; --accent:#0a84ff; --accent-ink:#ffffff; --accent-soft:rgba(10,132,255,.18);
   --ok:#30d158; --warn:#ff9f0a; --bad:#ff453a; --signal:#ff9f0a;
   --ok-soft:rgba(48,209,88,.16); --warn-soft:rgba(255,159,10,.16); --bad-soft:rgba(255,69,58,.16);
   --breaker:#2c2c2e; --rail:#48484a; --bar:rgba(22,22,24,.78); --scrim:rgba(0,0,0,.75); --shadow:none; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#000000; --panel:#1c1c1e; --ink:#f5f5f7; --muted:#b4b4ba; --line:#38383a; --soft:#2c2c2e; --fill:#2c2c2e;
-  --accent:#0a84ff; --accent-ink:#ffffff; --accent-soft:rgba(10,132,255,.18);
+  --sun:#d18f00; --accent:#0a84ff; --accent-ink:#ffffff; --accent-soft:rgba(10,132,255,.18);
   --ok:#30d158; --warn:#ff9f0a; --bad:#ff453a; --signal:#ff9f0a;
   --ok-soft:rgba(48,209,88,.16); --warn-soft:rgba(255,159,10,.16); --bad-soft:rgba(255,69,58,.16);
   --breaker:#2c2c2e; --rail:#48484a; --bar:rgba(22,22,24,.78); --scrim:rgba(0,0,0,.75); --shadow:none; color-scheme:dark}

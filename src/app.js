@@ -262,6 +262,7 @@ async function shrink(file,max=1800){try{const bmp=await createImageBitmap(file)
 
 /* ---------------- navigation ---------------- */
 const ICONS={
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   bank:'<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
   euro:'<path d="M17 5.5A7 7 0 1 0 17 18.5"/><path d="M4 10h9M4 14h9"/>',
   home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -285,8 +286,8 @@ const ICONS={
   more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'};
 const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
 const NAV={
-  landlord:[["v-start","Übersicht","home"],["v-units","Wohnungen","units"],["v-tenants","Mieter","people"],["v-msg","Nachrichten","chat"],["v-dmg","Schäden","damage"],["v-tasks","Aufgaben","check"],["v-clean","Reinigung","clean"],["v-waste","Müll","waste"],["v-sos","Notdienste","sos"],["v-meter","Zähler","meter"],["v-nk","Nebenkosten","euro"],["v-fin","Finanzen","bank"],["v-craft","Handwerker","craft"],["v-set","Einstellungen","gear"]],
-  owner:[["o-start","Übersicht","home"],["o-strom","Stromkreise","bolt"],["o-plans","Pläne","map"],["o-tasks","Wartung","bell"],["o-meter","Zähler","meter"],["o-docs","Verträge","shield"],["o-waste","Müll","waste"],["o-sos","Notdienste","sos"],["o-craft","Handwerker","craft"],["o-set","Einstellungen","gear"]],
+  landlord:[["v-start","Übersicht","home"],["v-units","Wohnungen","units"],["v-tenants","Mieter","people"],["v-msg","Nachrichten","chat"],["v-dmg","Schäden","damage"],["v-tasks","Aufgaben","check"],["v-clean","Reinigung","clean"],["v-waste","Müll","waste"],["v-sos","Notdienste","sos"],["v-meter","Zähler","meter"],["v-nk","Nebenkosten","euro"],["v-fin","Finanzen","bank"],["v-solar","Solar","sun"],["v-craft","Handwerker","craft"],["v-set","Einstellungen","gear"]],
+  owner:[["o-start","Übersicht","home"],["o-strom","Stromkreise","bolt"],["o-plans","Pläne","map"],["o-tasks","Wartung","bell"],["o-meter","Zähler","meter"],["o-solar","Solar","sun"],["o-docs","Verträge","shield"],["o-waste","Müll","waste"],["o-sos","Notdienste","sos"],["o-craft","Handwerker","craft"],["o-set","Einstellungen","gear"]],
   janitor:[["h-start","Übersicht","home"],["h-tasks","Offene Aufgaben","check"],["h-report","Berichte","units"],["h-house","Hausinfos","house"],["h-set","Einstellungen","gear"]],
   tenant:[["t-start","Start","home"],["t-tasks","Aufgaben","check"],["t-flat","Meine Wohnung","flat"],["t-dmg","Meldungen","damage"],["t-meter","Zähler","meter"],["t-msg","Nachrichten","chat"],["t-house","Haus","house"],["t-set","Einstellungen","gear"]]};
 const state={unit:null,unitTab:"mieter",chat:null,meterUnit:null,meterId:null,mscan:null};
@@ -1065,7 +1066,7 @@ function fd(f){return Object.fromEntries(new FormData(f).entries())}
 function on(sel,ev,fn){document.querySelectorAll(sel).forEach(el=>el.addEventListener(ev,e=>fn(e,el)));}
 function setRole(v){ if(v==="landlord"||v==="owner"||v==="janitor"){S.role=v;} else {S.role="tenant";S.tenantView=v;} state.unit=null;state.mscan=null;save(); location.hash=""; render(); scrollTo(0,0); }
 function wire(){
-  wirePP();wireExtra();wireNK();wireFin();wireImp();
+  wirePP();wireExtra();wireNK();wireFin();wireImp();wireSolar();
   on("[data-unit]","click",(e,b)=>{state.unit=b.dataset.unit;state.unitTab="akte";state.lf="";render();});
   on("#back","click",()=>{state.unit=null;render();});
   on("[data-utab]","click",(e,b)=>{state.unitTab=b.dataset.utab;render();});
@@ -1704,6 +1705,80 @@ function wireImp(){
   on("#imptpl","click",()=>download("Hauswerk-Vorlage-Wohnungen.csv","﻿"+IMP_TEMPLATE,"text/csv;charset=utf-8"));
   on("#impcancel","click",()=>{state.imp=null;state.impopen=false;render();});
   on("#impgo","click",()=>{let r;change(()=>{r=impApply(state.imp.rows);state.imp=null;state.imptext="";state.impopen=false;});toast(`${r.nu} Wohnungen und ${r.nt} Mieter übernommen. Einladungscodes erzeugst du bei der jeweiligen Wohnung.`);});
+}
+
+/* ================= Solar: Ertrag und Verbrauch der PV-Anlage ================= */
+// Quellen: SolarEdge-Schnittstelle (über eigene Edge Function), CSV-Export jedes Portals (SMA, Fronius, Huawei, Enphase, Kostal …) oder Zählerstände
+const SOLAR_KEYS={prod:"Erzeugung",feed:"Einspeisung",buy:"Netzbezug",cons:"Verbrauch"};
+function solarState(){S.solar=S.solar||{plants:[],cfg:{feedCt:7.9,priceCt:35}};S.solar.cfg=S.solar.cfg||{feedCt:7.9,priceCt:35};return S.solar;}
+const solarYear=()=>state.sy||String(new Date().getFullYear());
+// Monatswerte einer Anlage vervollständigen: fehlende Größen aus den anderen ableiten
+function solarMonth(m){m=m||{};const prod=m.prod??null,feed=m.feed??null,buy=m.buy??null;let cons=m.cons??null;
+  if(cons==null&&prod!=null&&feed!=null&&buy!=null)cons=prod-feed+buy;const self=prod!=null&&feed!=null?Math.max(0,prod-feed):(m.self??null);return {prod,feed,buy,cons,self};}
+function solarYearSum(P,y){const tot={prod:0,feed:0,buy:0,cons:0,self:0};const has={};for(let i=1;i<=12;i++){const k=`${y}-${String(i).padStart(2,"0")}`;const v=solarMonth(P.months?.[k]);
+  for(const x in tot)if(v[x]!=null){tot[x]+=v[x];has[x]=true;}}for(const x in tot)if(!has[x])tot[x]=null;return tot;}
+function parseSolarCsv(text){const rows=csvRows(text);const hi=rows.findIndex(r=>colOf(r,[/datum|date|zeit|time|monat|month|tag/])>=0&&r.length>=2);if(hi<0)throw new Error("Keine Spalte mit Datum gefunden.");
+  const h=rows[hi];const cD=colOf(h,[/datum|date|zeit|time|monat|month|tag/]);
+  const pick=res=>colOf(h,res);const cols={prod:pick([/erzeug|ertrag|produktion|production|pv[- ]?(energie|ertrag|leistung)?|yield|solar/]),feed:pick([/einspeis|netzeinspeis|feed|export|grid feed/]),buy:pick([/netzbezug|bezug|purchas|import|from grid/]),cons:pick([/^verbrauch|gesamtverbrauch|consumption|hausverbrauch|load/])};
+  if(Object.values(cols).every(c=>c<0))throw new Error("Keine Spalten für Erzeugung, Einspeisung, Bezug oder Verbrauch gefunden.");
+  const wh=Object.fromEntries(Object.entries(cols).map(([k,c])=>[k,c>=0&&/\(wh\)|\[wh\]|\bwh\b/i.test(h[c])&&!/kwh|mwh/i.test(h[c])?1000:/mwh/i.test(h[c]||"")?0.001:1]));
+  const out={};rows.slice(hi+1).forEach(r=>{let d=parseDate(r[cD]);if(!d){const m=String(r[cD]||"").match(/^(\d{1,2})[./](\d{4})$|^(\d{4})[-/](\d{1,2})$/);if(m)d=m[2]?`${m[2]}-${m[1].padStart(2,"0")}-01`:`${m[3]}-${m[4].padStart(2,"0")}-01`;}
+    if(!d)return;const k=d.slice(0,7);out[k]=out[k]||{};for(const [x,c] of Object.entries(cols)){if(c<0)continue;const v=parseAmt(r[c]);if(isNaN(v))continue;out[k][x]=(out[k][x]||0)+v/wh[x];}});
+  if(!Object.keys(out).length)throw new Error("Keine Werte gefunden.");return out;}
+// Zählerstände (Erzeugungszähler, Zweirichtungszähler) in Monatswerte umrechnen
+function solarFromReadings(P){const rs=[...(P.readings||[])].sort((a,b)=>a.d.localeCompare(b.d));const out={};
+  for(let i=1;i<rs.length;i++){const a=rs[i-1],b=rs[i];const days=Math.max(1,dayN(b.d)-dayN(a.d));
+    for(let j=0;j<days;j++){const k=addDays(a.d,j).slice(0,7);out[k]=out[k]||{};for(const x of ["prod","feed","buy"])if(a[x]!=null&&b[x]!=null&&b[x]>=a[x])out[k][x]=(out[k][x]||0)+(b[x]-a[x])/days;}}
+  return out;}
+function solarChart(P,y){const mon=["Jan","Feb","Mär","Apr","Mai","Jun","Jul","Aug","Sep","Okt","Nov","Dez"];const vals=mon.map((_,i)=>solarMonth(P.months?.[`${y}-${String(i+1).padStart(2,"0")}`]));
+  const max=Math.max(1,...vals.flatMap(v=>[v.prod||0,v.cons||0]));const W=640,H=220,L=44,B=24,T=8;const bw=(W-L)/12;const Y=v=>T+(H-B-T)*(1-v/max);const w=bw*0.36;
+  const step=max>2000?1000:max>400?100:max>80?20:5;let g="";for(let t=0;t<=max;t+=Math.max(step,Math.ceil(max/4/step)*step))g+=`<line x1="${L}" x2="${W}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" stroke="var(--line)"/><text x="${L-6}" y="${(Y(t)+4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--muted)">${num(t)}</text>`;
+  vals.forEach((v,i)=>{const x=L+i*bw+bw*0.12;const tip=`${mon[i]} ${y}: Erzeugung ${v.prod!=null?num(v.prod)+" kWh":"–"}, Verbrauch ${v.cons!=null?num(v.cons)+" kWh":"–"}${v.self!=null?`, davon selbst genutzt ${num(v.self)} kWh`:""}`;
+    g+=`<g><title>${tip}</title><rect x="${x}" y="${T}" width="${bw*0.8}" height="${H-B-T}" fill="transparent"/>`;
+    if(v.prod!=null)g+=`<rect x="${x.toFixed(1)}" y="${Y(v.prod).toFixed(1)}" width="${w.toFixed(1)}" height="${(H-B-Y(v.prod)).toFixed(1)}" rx="3" fill="var(--sun)"/>`;
+    if(v.cons!=null)g+=`<rect x="${(x+w+2).toFixed(1)}" y="${Y(v.cons).toFixed(1)}" width="${w.toFixed(1)}" height="${(H-B-Y(v.cons)).toFixed(1)}" rx="3" fill="var(--accent)"/>`;
+    g+=`</g><text x="${(x+w).toFixed(1)}" y="${H-6}" text-anchor="middle" font-size="11" fill="var(--muted)">${mon[i]}</text>`;});
+  return `<div class="legend"><span><i style="background:var(--sun)"></i>Erzeugung</span><span><i style="background:var(--accent)"></i>Verbrauch</span><span class="muted small">kWh pro Monat</span></div>
+  <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Erzeugung und Verbrauch ${y} pro Monat">${g}</svg>
+  <details><summary class="small">Als Tabelle</summary><div class="tbl"><table><thead><tr><th>Monat</th>${Object.values(SOLAR_KEYS).map(l=>`<th class="num">${l}</th>`).join("")}<th class="num">Selbst genutzt</th></tr></thead><tbody>${vals.map((v,i)=>`<tr><td>${mon[i]}</td>${["prod","feed","buy","cons","self"].map(k=>`<td class="num">${v[k]!=null?num(v[k]):"–"}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>`;}
+const SOLAR_VIEW=()=>{const SO=solarState();const y=solarYear();const years=[0,1,2,3].map(i=>String(new Date().getFullYear()-i));const pid=state.splant&&SO.plants.some(p=>p.id===state.splant)?state.splant:SO.plants[0]?.id;const P=SO.plants.find(p=>p.id===pid);
+  const head=`<div><div class="eyebrow">Photovoltaik</div><h2>Solaranlage</h2></div>`;
+  const addForm=`<form class="add" id="f-solarnew"><label style="flex:2 1 200px">Name<input name="name" required placeholder="z. B. Dach Süd"></label><label style="flex:0 1 120px">Leistung kWp<input name="kwp" inputmode="decimal" placeholder="9,8"></label><label style="flex:0 1 150px">In Betrieb seit<input type="date" name="since"></label><button class="primary" type="submit">Anlage anlegen</button></form>`;
+  if(!P)return head+`<section class="box"><p style="margin:0">Trage deine Solaranlage ein. Danach siehst du Ertrag, Verbrauch, Eigenverbrauch und was die Anlage im Jahr bringt.</p>${addForm}</section>`;
+  const T=solarYearSum(P,y);const auto=T.cons?Math.min(100,T.self/T.cons*100):null;const quote=T.prod?T.self/T.prod*100:null;const C=SO.cfg;
+  const feedEur=(T.feed||0)*(Number(C.feedCt)||0)/100,saveEur=(T.self||0)*(Number(C.priceCt)||0)/100;
+  const tile=(l,v,s)=>`<div class="box" style="flex:1 1 150px;margin:0"><div class="small muted">${l}</div><div style="font-size:1.6rem;font-weight:700">${v}</div>${s?`<div class="small muted">${s}</div>`:""}</div>`;
+  return head+`<div class="row"><div class="seg tabs">${years.map(x=>`<button type="button" data-sy="${x}" aria-pressed="${x===y}">${x}</button>`).join("")}</div>${SO.plants.length>1?`<div class="seg tabs">${SO.plants.map(p=>`<button type="button" data-splant="${p.id}" aria-pressed="${p.id===pid}">${esc(p.name)}</button>`).join("")}</div>`:""}</div>
+  <div class="row" style="align-items:stretch">${tile("Erzeugt",T.prod!=null?num(T.prod)+" kWh":"–",P.kwp?`${num(T.prod/(Number(P.kwp)||1))} kWh je kWp`:"")}${tile("Selbst genutzt",T.self!=null?num(T.self)+" kWh":"–",quote!=null?`${num(quote)} % der Erzeugung`:"")}${tile("Verbrauch",T.cons!=null?num(T.cons)+" kWh":"–",auto!=null?`${num(auto)} % aus eigener Sonne`:"")}${tile("Wert im Jahr",eur(feedEur+saveEur),`${eur(feedEur)} Einspeisung, ${eur(saveEur)} gesparter Netzstrom`)}</div>
+  <section class="box"><h3>${esc(P.name)} · ${esc(y)}</h3>${solarChart(P,y)}</section>
+  <section class="box"><h3>Daten holen</h3>
+    <div class="fstep"><span class="fnum">1</span><span class="flabel">Automatisch (SolarEdge)</span></div>
+    <div class="fields"><label style="flex:0 1 160px">Anlagen-ID<input data-scfg="site" value="${esc(P.site||"")}" inputmode="numeric"></label><label style="flex:1 1 260px">API-Schlüssel<input data-scfg="key" type="password" autocomplete="off" value="${esc(P.key||"")}" placeholder="im SolarEdge-Portal unter Admin erzeugen"></label></div>
+    <div class="row"><button type="button" class="primary" id="ssync" ${P.site&&P.key?"":"disabled"}>Jetzt abrufen</button>${P.synced?`<span class="small muted">zuletzt ${esc(fmtD(P.synced))}</span>`:""}</div>
+    <div class="fstep"><span class="fnum">2</span><span class="flabel">Export aus jedem Portal (SMA, Fronius, Huawei, Enphase, Kostal …)</span></div>
+    <p class="small muted" style="margin:0">Im Portal die Monats- oder Tageswerte als CSV herunterladen und hier auswählen. Hauswerk erkennt Erzeugung, Einspeisung, Bezug und Verbrauch selbst.</p>
+    <div class="row"><label class="btn" style="cursor:pointer">CSV auswählen<input type="file" id="sfile" accept=".csv,.txt,text/csv" hidden></label></div>
+    <div class="fstep"><span class="fnum">3</span><span class="flabel">Zählerstände ablesen</span></div>
+    <form class="add" id="f-sread"><label style="flex:0 1 150px">Datum<input type="date" name="d" required value="${today()}"></label><label style="flex:1 1 140px">Erzeugungszähler kWh<input name="prod" inputmode="decimal"></label><label style="flex:1 1 140px">Einspeisung kWh (Zähler 2.8.0)<input name="feed" inputmode="decimal"></label><label style="flex:1 1 140px">Bezug kWh (Zähler 1.8.0)<input name="buy" inputmode="decimal"></label><button type="submit">Speichern</button></form>
+    ${(P.readings||[]).length?`<p class="small muted" style="margin:0">${P.readings.length} Ablesungen, zuletzt ${esc(fmtD(P.readings.at(-1).d))}. Zwischen zwei Ablesungen rechnet Hauswerk tageweise auf die Monate um.</p>`:""}</section>
+  <section class="box"><h3>Vergütung und Strompreis</h3><div class="fields"><label style="flex:0 1 220px">Einspeisevergütung ct/kWh<input data-sgl="feedCt" inputmode="decimal" value="${esc(String(C.feedCt).replace(".",","))}"></label><label style="flex:0 1 220px">Dein Strompreis ct/kWh<input data-sgl="priceCt" inputmode="decimal" value="${esc(String(C.priceCt).replace(".",","))}"></label></div>
+    <p class="small muted" style="margin:0">Den Satz findest du in der Abrechnung deines Netzbetreibers. Hinweis: Einnahmen aus Anlagen bis 30 kWp auf Wohngebäuden sind in der Regel einkommensteuerfrei (§ 3 Nr. 72 EStG).</p>
+    <details><summary class="small">Weitere Anlage anlegen</summary>${addForm}</details></section>`;};
+V["v-solar"]=SOLAR_VIEW;V["o-solar"]=SOLAR_VIEW;
+function wireSolar(){
+  if(!["v-solar","o-solar"].includes(route()))return;const SO=solarState();const cur=()=>SO.plants.find(p=>p.id===(state.splant&&SO.plants.some(q=>q.id===state.splant)?state.splant:SO.plants[0]?.id));
+  const merge=(P,months,src)=>{P.months=P.months||{};for(const [k,v] of Object.entries(months)){P.months[k]={...(P.months[k]||{}),...Object.fromEntries(Object.entries(v).map(([a,b])=>[a,Math.round(b*10)/10])),src};}};
+  on("[data-sy]","click",(e,b)=>{state.sy=b.dataset.sy;render();});
+  on("[data-splant]","click",(e,b)=>{state.splant=b.dataset.splant;render();});
+  on("#f-solarnew","submit",(e,f)=>{e.preventDefault();const d=fd(f);const p={id:BE.uuid(),name:d.name.trim(),kwp:parseAmt(d.kwp)||0,since:d.since||"",months:{},readings:[]};change(()=>{SO.plants.push(p);state.splant=p.id;});toast("Solaranlage angelegt.");});
+  on("[data-scfg]","change",(e,i)=>change(()=>{cur()[i.dataset.scfg]=i.value.trim();}));
+  on("[data-sgl]","change",(e,i)=>change(()=>{SO.cfg[i.dataset.sgl]=parseAmt(i.value)||0;}));
+  on("#sfile","change",async(e,i)=>{const f=i.files[0];if(!f)return;try{const m=parseSolarCsv(await readTextFile(f));change(()=>merge(cur(),m,"csv"));toast(`${Object.keys(m).length} Monate eingelesen.`);}catch(err){toast("Datei nicht lesbar: "+(err.message||err));}});
+  on("#f-sread","submit",(e,f)=>{e.preventDefault();const d=fd(f);const r={d:d.d};for(const k of ["prod","feed","buy"]){const v=parseAmt(d[k]);if(!isNaN(v))r[k]=v;}if(Object.keys(r).length<2){toast("Bitte mindestens einen Zählerstand eintragen.");return;}
+    change(()=>{const P=cur();P.readings=(P.readings||[]).filter(x=>x.d!==r.d);P.readings.push(r);P.readings.sort((a,b)=>a.d.localeCompare(b.d));merge(P,solarFromReadings(P),"zaehler");});toast("Zählerstand gespeichert.");});
+  on("#ssync","click",async(e,b)=>{const P=cur();b.disabled=true;b.textContent="Wird abgerufen …";
+    try{const m=await BE.solarFetch({vendor:"solaredge",site:P.site,key:P.key,year:solarYear()});change(()=>{merge(P,m,"solaredge");P.synced=today();});toast(`${Object.keys(m).length} Monate von SolarEdge abgerufen.`);}
+    catch(err){toast("Abruf fehlgeschlagen: "+(err.message||err));b.disabled=false;b.textContent="Jetzt abrufen";}});
 }
 
 S=blank();

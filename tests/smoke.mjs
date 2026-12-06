@@ -53,10 +53,22 @@ for (const d of demos) {
     await p.click("#impbtn"); await p.fill("#imptext", "Haus\tWohnung\tFläche\tMieter\tEinzug\tKaltmiete\tNebenkosten\n14\tDG\t55,5\tFrau Test\t01.05.2024\t500\t150\n14\tEG\t70\t\t\t\t");
     await p.click("#impcheck"); await p.waitForTimeout(100); await p.click("#impgo"); await p.waitForTimeout(150);
     console.log("IMPORT:", await p.evaluate(() => document.body.innerText.includes("Nr. 14") || [...document.querySelectorAll(".ucard")].map((c) => c.innerText).join(" ").includes("DG")));
+    // Solar: Anlage anlegen, zwei Portal-Exporte und eine Ablesung
+    await p.evaluate(() => (location.hash = "#v-solar")); await p.waitForTimeout(150);
+    await p.fill('#f-solarnew input[name="name"]', "Dach Süd"); await p.fill('#f-solarnew input[name="kwp"]', "9,8"); await p.click('#f-solarnew button[type="submit"]'); await p.waitForTimeout(150);
+    await p.click('[data-sy="2025"]'); await p.waitForTimeout(100);
+    for (const f of ["sma-monate.csv", "solaredge-export.csv"]) { await p.setInputFiles("#sfile", new URL("./daten/" + f, import.meta.url).pathname); await p.waitForTimeout(250); }
+    console.log("SOLAR Kacheln:", (await p.$$eval("#view .row .box", (b) => b.map((x) => x.textContent.replace(/\s+/g, " ")))).join(" | "));
+    console.log("SOLAR Tabelle Jul:", await p.$eval("#view details table tbody tr:nth-child(7)", (r) => [...r.cells].map(c=>c.textContent).join(" ").replace(/\s+/g, " ")));
+    await p.fill('#f-sread input[name="d"]', "2025-11-01"); await p.fill('#f-sread input[name="prod"]', "10000"); await p.click('#f-sread button[type="submit"]'); await p.waitForTimeout(100);
+    await p.fill('#f-sread input[name="d"]', "2025-12-01"); await p.fill('#f-sread input[name="prod"]', "10300"); await p.click('#f-sread button[type="submit"]'); await p.waitForTimeout(100);
+    console.log("SOLAR Tabelle Nov:", await p.$eval("#view details table tbody tr:nth-child(11)", (r) => [...r.cells].map(c=>c.textContent).join(" ").replace(/\s+/g, " ")));
+    await p.screenshot({ path: "/tmp/solar.png", fullPage: true });
     await p.evaluate(() => (location.hash = "#v-nk")); await p.waitForTimeout(150);
     const send = await p.$("[data-nksend]");
     if (send) { await send.click(); await p.waitForTimeout(200); console.log("NK gesendet:", await p.$$eval(".pill.p-ok", (x) => x.map((y) => y.textContent).join(" | "))); }
   }
+  if (d === "owner") { await p.evaluate(() => (location.hash = "#o-solar")); await p.waitForTimeout(150); console.log("owner solar:", await p.$eval("#view h2", (e) => e.textContent)); }
   await p.click("[data-logout]", { timeout: 2000 }).catch(() => {});
 }
 console.log("ERRORS:", errs.length ? errs.join("\n") : "none");
