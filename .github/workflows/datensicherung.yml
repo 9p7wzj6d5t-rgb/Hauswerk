@@ -1,0 +1,30 @@
+# Nächtliche, verschlüsselte Sicherung der Datenbank (kostenlos über GitHub Actions)
+# Einmalig in GitHub unter Settings > Secrets and variables > Actions anlegen:
+#   SUPABASE_DB_URL   Verbindungs-URL aus Supabase (Project Settings > Database > Connection string, "Session pooler")
+#   BACKUP_PASSWORT   langes Passwort, mit dem die Sicherung verschlüsselt wird (gut aufbewahren!)
+name: Datensicherung
+on:
+  schedule: [{ cron: "17 2 * * *" }]
+  workflow_dispatch: {}
+jobs:
+  sichern:
+    runs-on: ubuntu-latest
+    if: ${{ vars.BACKUP_AKTIV == '1' }}
+    steps:
+      - name: Postgres-Werkzeuge
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - name: Sichern und verschlüsseln
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          PW: ${{ secrets.BACKUP_PASSWORT }}
+        run: |
+          set -euo pipefail
+          f="hauswerk-$(date +%F).sql.gz"
+          pg_dump "$DB" --no-owner --no-privileges --schema=public --schema=auth --schema=storage | gzip -9 > "$f"
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PW" --symmetric --cipher-algo AES256 -o "$f.gpg" "$f"
+          rm "$f"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: datensicherung
+          path: "*.gpg"
+          retention-days: 30

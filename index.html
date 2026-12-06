@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hauswerk</title>
+<meta name="description" content="Hauswerk: die App für dein Haus. Für Eigenheimbesitzer, Vermieter, Mieter und Hausmeister.">
+<meta name="theme-color" content="#0071e3">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hauswerk">
+<style>:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}</style>
+</head>
+<body>
+
+<div id="auth" class="auth" lang="de" hidden></div>
+<div class="app" lang="de">
+  <aside class="side" aria-label="Navigation">
+    <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>Hauswerk</div>
+    <div id="acct-side" class="acctbox"></div>
+    <nav class="navlist" id="nav"></nav>
+    <div class="grow"></div>
+    <div style="padding:0 6px;display:flex;flex-direction:column;gap:6px"><span class="small muted">Schriftgröße</span><div id="size-side"></div></div>
+    <button type="button" class="ghost" id="reset-side" style="color:var(--muted)">Demo zurücksetzen</button>
+  </aside>
+  <div class="content">
+    <header class="mbar"><div class="brand" style="padding:0"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>Hauswerk</div><button type="button" class="avatarbtn" id="acct-m" aria-label="Konto"></button></header>
+    <main id="main">
+      <div class="banner" hidden><b>Demo</b><span>Alle Daten sind Beispiele und bleiben nur in diesem Browser. Zum Testen anderer Rollen: Abmelden und eine andere Demo wählen.</span></div>
+      <div id="view"></div>
+    </main>
+  </div>
+</div>
+<nav class="tabbar" id="tabbar" aria-label="Bereiche"></nav>
+<div class="sheet" id="sheet" hidden><div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheet-t"><div class="row spread"><h3 id="sheet-t"></h3><button type="button" id="sheet-x">Schließen</button></div><div id="sheet-b"></div></div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<div class="viewer" id="viewer" hidden><img id="viewer-img" alt=""><div class="row"><span id="viewer-t" style="color:#fff;font-weight:600"></span><button type="button" id="viewer-x">Schließen</button></div></div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,161 @@
+// End-to-End-Test: backend.js gegen echtes Postgres mit den Supabase-Rechten (RLS).
+// Ein kleiner Nachbau des Supabase-Clients führt jede Anfrage als Rolle "authenticated" mit der Nutzer-ID aus.
+import pg from "pg";
+pg.types.setTypeParser(1082, (v) => v);
+pg.types.setTypeParser(1184, (v) => new Date(v).toISOString());
+globalThis.localStorage = { _: {}, getItem(k) { return this._[k] ?? null; }, setItem(k, v) { this._[k] = String(v); }, removeItem(k) { delete this._[k]; } };
+globalThis.location = { origin: "http://localhost", pathname: "/" };
+const BE = await import(new URL(process.argv[2] || '../src/backend.js', import.meta.url).href);
+const pool = new pg.Pool({ host: "127.0.0.1", user: "postgres", password: "test", database: "hw" });
+let UID = null;
+async function q(sql, params) {
+  const c = await pool.connect();
+  try {
+    await c.query("begin");
+    await c.query("set local role authenticated");
+    await c.query("select set_config('request.jwt.claim.sub', $1, true)", [UID || ""]);
+    const r = await c.query(sql, params);
+    await c.query("commit");
+    return { data: r.rows, error: null };
+  } catch (e) { await c.query("rollback"); return { data: null, error: { message: e.message } }; } finally { c.release(); }
+}
+const ident = (s) => '"' + s.replace(/"/g, "") + '"';
+const JSONCOLS = new Set(["data", "settings", "shared"]);
+const val = (k, v) => (JSONCOLS.has(k) ? JSON.stringify(v) : v);
+function from(table) {
+  const st = { op: "select", where: [], order: [], single: false, body: null };
+  const api = {
+    select() { return api; }, eq(c, v) { st.where.push([c, "=", v]); return api; }, in(c, v) { st.where.push([c, "in", v]); return api; },
+    order(c) { st.order.push(c); return api; }, single() { st.single = true; return api; },
+    update(o) { st.op = "update"; st.body = o; return api; }, upsert(rows) { st.op = "upsert"; st.body = rows; return api; },
+    insert(o) { st.op = "insert"; st.body = o; return api; }, delete() { st.op = "delete"; return api; },
+    then(res, rej) { return run().then(res, rej); },
+  };
+  async function run() {
+    const params = []; const P = (v) => { params.push(v); return "$" + params.length; };
+    const W = () => (st.where.length ? " where " + st.where.map(([c, op, v]) => (op === "in" ? `${ident(c)} = any(${P(v)})` : `${ident(c)} = ${P(v)}`)).join(" and ") : "");
+    let sql;
+    if (st.op === "select") sql = `select * from ${ident(table)}${W()}${st.order.length ? " order by " + st.order.map(ident).join(",") : ""}`;
+    if (st.op === "delete") sql = `delete from ${ident(table)}${W()}`;
+    if (st.op === "update") { const ks = Object.keys(st.body).filter((k) => st.body[k] !== undefined); sql = `update ${ident(table)} set ${ks.map((k) => `${ident(k)} = ${P(val(k, st.body[k]))}`).join(",")}${W()}`; }
+    if (st.op === "insert" || st.op === "upsert") {
+      const rows = Array.isArray(st.body) ? st.body : [st.body];
+      if (!rows.length) return { data: [], error: null };
+      const ks = Object.keys(rows[0]);
+      sql = `insert into ${ident(table)} (${ks.map(ident).join(",")}) values ${rows.map((r) => "(" + ks.map((k) => P(val(k, r[k]))).join(",") + ")").join(",")}`;
+      if (st.op === "upsert") sql += ` on conflict (id) do update set ${ks.filter((k) => k !== "id").map((k) => `${ident(k)} = excluded.${ident(k)}`).join(",")}`;
+    }
+    const r = await q(sql, params);
+    if (r.error) { if (process.env.DBG) console.log('SQLFEHLER', table, st.op, JSON.stringify(st.body).slice(0,1500)); return r; }
+    if (st.single) return r.data.length === 1 ? { data: r.data[0], error: null } : { data: null, error: { message: "not single: " + r.data.length } };
+    return r;
+  }
+  return api;
+}
+async function rpc(name, args) {
+  const ks = Object.keys(args || {});
+  const r = await q(`select ${ident(name)}(${ks.map((k, i) => `${k} => $${i + 1}`).join(",")}) as r`, ks.map((k) => (typeof args[k] === "object" && args[k] !== null ? JSON.stringify(args[k]) : args[k])));
+  return r.error ? r : { data: r.data[0].r, error: null };
+}
+const users = { L: "11111111-1111-1111-1111-111111111111", T: "22222222-2222-2222-2222-222222222222", J: "44444444-4444-4444-4444-444444444444" };
+const client = {
+  from, rpc,
+  auth: { async getSession() { return { data: { session: UID ? { user: { id: UID, email: "x@y.de", user_metadata: { name: "Test" } } } : null } }; }, async signOut() {} },
+  storage: { from: () => ({ async upload() { return { error: null }; }, async createSignedUrls(ps) { return { data: ps.map((p) => ({ path: p, signedUrl: "https://signed/" + p })) }; } }) },
+  channel: () => ({ on() { return this; }, subscribe() { return this; } }), removeChannel() {},
+};
+BE._useClient(client);
+const ok = (c, m) => { console.log((c ? "OK   " : "FEHL ") + m); if (!c) process.exitCode = 1; };
+let lastErr = null; BE.onError((e) => { lastErr = e; console.log("SPEICHERFEHLER:", e.message); });
+
+// 1) Vermieter richtet Haus ein
+UID = users.L; await BE.currentUser();
+const mkUnit = (id, h, l) => ({ id, hnr: h, name: `Nr. ${h}, ${l}`, size: 60, rooms: 2, floor: "Erdgeschoss", tenant: null, lease: null, meters: [], circuits: [], devices: [], docs: [], tenancies: [] });
+let S = { v: 7, house: { name: "Testanlage", street: "Lindenstraße", postcode: "12345", town: "Musterstadt", city: "12345 Musterstadt" }, units: [mkUnit("a1", "2", "EG links"), mkUnit("a2", "2", "EG rechts"), mkUnit("a3", "4", "EG")], tenants: [], houseMeters: [], notices: [], messages: [], damages: [], assign: [], reports: [], unitLog: [], protocols: [],
+  cleaning: { areas: ["Treppenhaus"], rhythm: 1, overrides: {}, done: {}, swaps: [] }, waste: BE.defaults.waste(), crafts: [{ id: "c1", trade: "Elektro", company: "Elektro X", phone: "1", emergency: "2" }], market: [], emerg: BE.defaults.emerg(), janitor: { name: "Becker", company: "", phone: "" }, home: BE.defaults.home({}), session: { role: "landlord", live: true } };
+S.emerg.tenantCraft = { c1: true };
+await BE.createProperty("vermietung", { name: "Testanlage", street: "Lindenstraße", postcode: "12345", city: "Musterstadt", memberName: "HV" }, S);
+ok(!lastErr, "Haus angelegt");
+let r = await BE.load(); S = r.S;
+ok(S.units.length === 3 && S.role === "landlord" && S.house.street === "Lindenstraße", "Vermieter lädt 3 Wohnungen, Straße stimmt");
+// Mieter anlegen wie in der App
+const u = S.units.find((x) => x.id === "a1");
+const t = { id: "ten1", name: "Familie Schmidt", email: "s@x.de", phone: "", unit: "a1", code: "HW-TEST-0001", active: true };
+S.tenants.push(t); u.tenant = t.id; u.lease = { cold: 600, nk: 150, deposit: 1800, start: "2025-01-01", notice: "3 Monate", type: "Standard" };
+u.tenancies.push({ tenant: t.id, name: t.name, from: "2025-01-01", to: "" });
+u.tenancies.unshift({ tenant: null, name: "Herr Vogel", from: "2019-01-01", to: "2024-12-31", lease: { cold: 500, nk: 120 } });
+u.meters.push({ id: "mm1", type: "Strom", no: "Z1", unit: "kWh", price: 0.34, readings: [{ d: "2026-01-01", v: 100, by: "Erst" }] });
+u.docs.push({ t: "Mietvertrag", d: "2025-01-01", scope: "tenancy", file: "data:text/plain;base64,SGFsbG8=" });
+u.docs.push({ t: "Hausordnung", d: "2025-01-01", scope: "unit" });
+S.unitLog.push({ id: "log1", unit: "a1", date: "2024-12-31", kind: "Übergabe", title: "Auszug Herr Vogel", text: "", by: "Vermieter" });
+S.unitLog.push({ id: "log2", unit: "a1", date: "2025-03-01", kind: "Reparatur", title: "Heizkörper", text: "", by: "Firma" });
+S.notices.push({ id: "no1", title: "Wasser aus", body: "Mo", date: "", hnr: "", at: Date.now() });
+S.notices.push({ id: "no2", title: "Nur Nr. 4", body: "x", date: "", hnr: "4", at: Date.now() });
+S.messages.push({ id: "ms1", unit: "a1", from: "landlord", text: "Willkommen", at: Date.now(), unreadT: true });
+S.assign.push({ id: "as1", title: "Rauchmelder testen", unit: "a1", due: "2026-12-20", repeat: 12, proof: true, items: ["a", "b"], status: "offen", note: "", at: Date.now() });
+S.assign.push({ id: "as2", title: "Heizraum", to: "janitor", unit: null, due: "2026-12-20", repeat: 1, items: ["x"], status: "offen", at: Date.now() });
+S.damages.push({ id: "dm2", unit: "a2", title: "Fremder Schaden", desc: "", area: "Bad", urgency: "normal", status: "gemeldet", at: Date.now(), craft: "", log: [] });
+await BE.save(S);
+ok(!lastErr, "Mieter, Zähler, Dokumente, Aushänge, Aufgaben gespeichert");
+r = await BE.load(); S = r.S;
+const u1 = S.units.find((x) => x.id === "a1");
+ok(S.tenants.length === 1 && u1.tenant === "ten1" && u1.lease.cold === 600, "Mieter und Miete nach Neuladen da");
+ok(u1.tenancies.length === 2 && u1.tenancies.some((x) => x.name === "Herr Vogel" && !x.tenant), "Vormieter bleibt in der Akte");
+ok(u1.docs.length === 2 && u1.docs.find((d) => d.t === "Mietvertrag").file.startsWith("https://signed/"), "Datei hochgeladen und als Link geladen");
+ok(S.cleaning.roster && S.cleaning.roster["2"].length === 1, "Putzplan-Liste für Mieter erzeugt");
+
+// 2) Mieter löst Code ein
+UID = users.T; await BE.currentUser();
+await BE.acceptCode("hw-test-0001", "Schmidt");
+r = await BE.load(); let T = r.S;
+ok(T.role === "tenant" && T.tenantView === "ten1", "Mieter angemeldet, richtige Mietpartei");
+const tu = T.units.find((x) => x.id === "a1");
+ok(tu && !tu.pseudo && tu.meters.length === 1, "Mieter sieht eigene Wohnung mit Zähler");
+ok(T.units.filter((x) => !x.pseudo).length === 1, "Mieter sieht keine fremden Wohnungsdaten");
+ok(T.notices.length === 1 && T.notices[0].id === "no1", "Mieter sieht nur Aushänge seines Hauses");
+ok(T.unitLog.map((x) => x.id).join() === "log2", "Mieter sieht nicht den Auszug des Vormieters");
+ok(T.damages.length === 0 && T.messages.length === 1 && T.assign.length === 1, "Mieter sieht nur eigene Schäden, Nachrichten, Aufgaben");
+ok(tu.docs.length === 2, "Mieter sieht Mietvertrag und Hausordnung");
+ok(T.crafts.length === 1 && T.emerg.general.length === 3, "Mieter sieht freigegebene Notdienste");
+// Mieter schreibt
+T.messages.push({ id: "ms2", unit: "a1", from: "tenant", text: "Hahn tropft", at: Date.now(), unread: true });
+T.messages[0].unreadT = false;
+T.damages.unshift({ id: "dm1", unit: "a1", title: "Hahn tropft", desc: "", area: "Bad", urgency: "normal", status: "gemeldet", at: Date.now(), craft: "", photo: "data:image/jpeg;base64,/9j/AA==", log: [{ s: "gemeldet", at: Date.now() }] });
+tu.meters[0].readings.push({ d: "2026-12-06", v: 250, by: "Schmidt (von Hand)" });
+T.cleaning.done["2026-12-07|0|2"] = true;
+const a = T.assign[0]; a.status = "erledigt"; a.result = { at: Date.now(), checks: { 0: "ok", 1: "ok" }, text: "", photo: "" };
+T.assign.push({ ...a, id: "as1b", due: "2027-12-20", status: "offen", result: null, prev: "as1" });
+lastErr = null; await BE.save(T);
+ok(!lastErr, "Mieter speichert Nachricht, Schaden mit Foto, Zählerstand, Putzdienst, Aufgabe");
+
+// 3) Vermieter sieht die Änderungen
+UID = users.L; await BE.currentUser();
+r = await BE.load(); S = r.S;
+ok(S.messages.length === 2 && S.damages.some((d) => d.id === "dm1" && d.photo.startsWith("https://signed/")), "Vermieter sieht Nachricht und Schaden mit Foto");
+ok(S.units.find((x) => x.id === "a1").meters[0].readings.length === 2, "Vermieter sieht neuen Zählerstand");
+ok(S.cleaning.done["2026-12-07|0|2"] === true, "Putzdienst erledigt kommt an");
+ok(S.assign.find((x) => x.id === "as1").status === "erledigt" && S.assign.some((x) => x.id === "as1b"), "Aufgabe erledigt und Folgeaufgabe angelegt");
+
+// 4) Hausmeister
+const inv = await BE.createInvite("janitor", "Becker");
+UID = users.J; await BE.currentUser();
+await BE.acceptCode(inv, "Becker");
+r = await BE.load(); const J = r.S;
+ok(J.role === "janitor" && J.assign.length === 1 && J.assign[0].id === "as2", "Hausmeister sieht nur seine Aufgabe");
+J.reports.unshift({ id: "rp1", at: Date.now(), kind: "Rundgang", title: "Rundgang", text: "ok", min: 30, material: "", photo: "" });
+J.assign[0].status = "erledigt"; J.assign[0].result = { at: Date.now(), checks: { 0: "ok" }, min: 20 };
+lastErr = null; await BE.save(J); ok(!lastErr, "Hausmeister speichert Bericht und erledigte Aufgabe");
+
+// 5) Vermieter löscht und ändert
+UID = users.L; await BE.currentUser();
+r = await BE.load(); S = r.S;
+ok(S.reports.length === 1, "Vermieter sieht Hausmeister-Bericht");
+S.notices = S.notices.filter((n) => n.id !== "no2");
+S.units = S.units.filter((x) => x.id !== "a3");
+S.house.name = "Neuer Name";
+lastErr = null; await BE.save(S);
+r = await BE.load(); S = r.S;
+ok(!lastErr && S.notices.length === 1 && S.units.length === 2 && S.house.name === "Neuer Name", "Löschen und Umbenennen gespeichert");
+// zweites Speichern ohne Änderung schreibt nichts
+lastErr = null; await BE.save(S); ok(!lastErr, "Speichern ohne Änderung ohne Fehler");
+await pool.end();

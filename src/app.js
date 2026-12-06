@@ -1,0 +1,1425 @@
+import * as BE from "./backend.js";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const iso=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const today=()=>iso(new Date());
+const D=s=>new Date(s+"T12:00:00");
+const addDays=(s,n)=>{const x=D(s);x.setDate(x.getDate()+n);return iso(x)};
+const daysUntil=s=>Math.round((D(s)-D(today()))/864e5);
+const fmtD=s=>s?D(s).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric"}):"–";
+const fmtDay=s=>D(s).toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"short"});
+const fmtT=ts=>new Date(ts).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+const eur=n=>(Number(n)||0).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
+const num=(n,d=0)=>(Number(n)||0).toLocaleString("de-DE",{maximumFractionDigits:d,minimumFractionDigits:d});
+const mondayOf=s=>{const x=D(s);const wd=(x.getDay()+6)%7;x.setDate(x.getDate()-wd);return iso(x)};
+const weekNo=s=>{const d=D(s);d.setDate(d.getDate()+3-(d.getDay()+6)%7);const w1=new Date(d.getFullYear(),0,4);return 1+Math.round(((d-w1)/864e5-3+(w1.getDay()+6)%7)/7)};
+
+/* ---------------- demo data ---------------- */
+function meterSeries(start,perMonth,season){
+  const out=[];let v=start;const y=new Date().getFullYear();const nowM=new Date().getMonth();
+  for(let yy=y-2;yy<=y;yy++)for(let m=0;m<12;m++){ if(yy===y&&m>nowM-1) break;
+    const f=season?1+0.55*Math.cos((m)/12*2*Math.PI):1; v+=perMonth*f*(yy===y?0.93:1)*(0.9+((m*7+yy)%5)/25);
+    out.push({d:iso(new Date(yy,m+1,0)),v:Math.round(v*10)/10,by:"Ablesung"}); }
+  return out;
+}
+function extraUnits(){
+  const y=new Date().getFullYear();const out=[],ten=[];
+  const plan=[["4",[["EG links","Familie Albrecht"],["EG rechts","Herr Demir"],["OG links","Frau Krause"],["OG rechts",null]]],["6",[["EG","Herr und Frau Lange"],["OG","Frau Nowak"],["DG","Herr Brandt"]]]];
+  let n=0;plan.forEach(([h,list])=>list.forEach(([nm,tn])=>{n++;const id="u"+h+n;const size=[64,58,72,55,80,76,48][n%7];
+    const u={id,hnr:h,name:`Nr. ${h}, ${nm}`,size,rooms:size>70?3:2,floor:nm.startsWith("EG")?"Erdgeschoss":nm.startsWith("DG")?"Dachgeschoss":"Obergeschoss",tenant:null,lease:null,
+      meters:[{id:"m"+id,type:"Strom",no:"1ESY11"+(70000000+n*1371),unit:"kWh",price:.34,readings:meterSeries(9000+n*1700,120+n*12,false)}],
+      circuits:[{no:"F1",rating:"B16",label:"Küche"},{no:"F2",rating:"B16",label:"Wohnen"},{no:"F3",rating:"B16",label:"Bad"},{no:"Q1",rating:"40A 30mA",label:"FI Wohnung",fi:true}],
+      devices:[{name:"Rauchmelder",info:"3 Stück"}],docs:[{t:"Hausordnung",d:`${y-1}-01-01`}]};
+    if(tn){const t={id:"t"+id,name:tn,email:tn.split(" ").pop().toLowerCase()+"@example.de",unit:id,code:"HW-"+(1000+n*37),active:true};ten.push(t);u.tenant=t.id;u.lease={cold:480+size*2,nk:150+size,deposit:(480+size*2)*3,start:`${y-1-n%3}-0${1+n%8}-01`,notice:"3 Monate",type:"Standard",next:"",nextText:""};u.docs.unshift({t:"Mietvertrag",d:`${y-1-n%3}-0${1+n%8}-01`});}
+    out.push(u);}));
+  return {units:out,tenants:ten};
+}
+function demo(){const d=demo0();const x=extraUnits();d.units.push(...x.units);d.tenants.push(...x.tenants);
+  const y=new Date().getFullYear();
+  d.units.forEach(u=>{const t=d.tenants.find(z=>z.id===u.tenant);u.tenancies=t?[{tenant:t.id,name:t.name,from:u.lease?.start||`${y-1}-01-01`,to:""}]:[];
+    u.docs.forEach(doc=>{doc.scope=/Mietvertrag|Übergabe|Nebenkosten/.test(doc.t)?"tenancy":"unit";});});
+  const egl=d.units.find(u=>u.id==="egl");egl.tenancies.unshift({tenant:null,name:"Herr Vogel",from:`${y-9}-05-01`,to:`${y-4}-03-15`,lease:{cold:610,nk:190}});
+  const ogl=d.units.find(u=>u.id==="ogl");ogl.tenancies=[{tenant:null,name:"Familie Roth",from:`${y-6}-10-01`,to:`${y}-08-31`,lease:{cold:640,nk:200}}];
+  ogl.docs=[{t:"Übergabeprotokoll Auszug Familie Roth",d:`${y}-08-31`,scope:"tenancy"},{t:"Hausordnung",d:`${y-6}-09-01`,scope:"unit"}];
+  d.unitLog=[
+    {id:uid(),unit:"egl",date:`${y-8}-11-12`,kind:"Reparatur",title:"Heizkörper Wohnzimmer ausgetauscht",text:"Alter Rippenheizkörper undicht, ersetzt durch Kermi Typ 22.",by:"Sanitär Krüger"},
+    {id:uid(),unit:"egl",date:`${y-6}-03-02`,kind:"Prüfung",title:"Rauchmelder getestet",text:"4 Melder in Ordnung.",by:"Herr Vogel"},
+    {id:uid(),unit:"egl",date:`${y-5}-07-20`,kind:"Modernisierung",title:"Bad: neue Armaturen und Duschwand",text:"Grohe Eurosmart, Duschwand Glas 90 cm.",by:"Sanitär Krüger"},
+    {id:uid(),unit:"egl",date:`${y-4}-03-15`,kind:"Übergabe",title:"Auszug Herr Vogel",text:"Wohnung besenrein übergeben, Kaution nach Abrechnung zurückgezahlt. Wände in Wohnzimmer und Flur neu gestrichen.",by:"Vermieter"},
+    {id:uid(),unit:"egl",date:`${y-4}-03-28`,kind:"Renovierung",title:"Bodenbelag Schlafzimmer erneuert",text:"Vinyl-Klickboden Eiche hell.",by:"Malerbetrieb"},
+    {id:uid(),unit:"egl",date:`${y-4}-04-01`,kind:"Übergabe",title:"Einzug Familie Schmidt",text:"Übergabeprotokoll mit 24 Fotos, 3 Schlüssel übergeben.",by:"Vermieter"},
+    {id:uid(),unit:"egl",date:`${y-2}-09-14`,kind:"Zähler",title:"Stromzähler getauscht",text:"Neuer Zähler 1ESY1161234567, Endstand alter Zähler 28.410 kWh.",by:"TEN Thüringer Energienetze"},
+    {id:uid(),unit:"ogl",date:`${y-3}-05-10`,kind:"Reparatur",title:"Fenster Küche neu abgedichtet",text:"Dichtungen erneuert, Beschläge eingestellt.",by:"Fensterbau"},
+    {id:uid(),unit:"ogl",date:`${y}-08-31`,kind:"Übergabe",title:"Auszug Familie Roth",text:"Wohnung übergeben. Kleine Bohrlöcher Wohnzimmer, Kaution einbehalten bis Nebenkostenabrechnung.",by:"Vermieter"},
+    {id:uid(),unit:"ogl",date:`${y}-09-20`,kind:"Renovierung",title:"Wohnung komplett gestrichen",text:"Alle Räume weiß, Türzargen lackiert.",by:"Malerbetrieb"}];
+  return d;}
+function demo0(){
+  const y=new Date().getFullYear();
+  return {
+    house:{name:"Im Gehaak 2 bis 6 (Beispiel-Wohnanlage)",street:"Im Gehaak",city:"99887 Georgenthal",built:1964},
+    units:[
+      {id:"egl",hnr:"2",name:"Nr. 2, EG links",size:72,rooms:3,floor:"Erdgeschoss",tenant:"t1",
+       lease:{cold:690,nk:210,deposit:2070,start:`${y-4}-04-01`,notice:"3 Monate",type:"Staffelmiete",next:`${y+1}-04-01`,nextText:"Staffel: +25 € kalt"},
+       meters:[{id:"m1",type:"Strom",no:"1ESY1161234567",unit:"kWh",price:.34,readings:meterSeries(30120,190,false)},{id:"m2",type:"Wasser kalt",no:"WZ 22-0815",unit:"m³",price:4.4,readings:meterSeries(512,7.5,false)}],
+       circuits:[{no:"F1",rating:"B16",label:"Küche Arbeitsplatte"},{no:"F2",rating:"B16",label:"Wohnzimmer + Flur"},{no:"F3",rating:"B16",label:"Bad + Waschmaschine"},{no:"F4",rating:"B10",label:"Licht alle Räume"},{no:"Q1",rating:"40A 30mA",label:"FI Wohnung",fi:true}],
+       devices:[{name:"Einbauküche",info:"Nolte, 2019, Geräte Bosch"},{name:"Gastherme",info:"Vaillant ecoTEC, Wartung jährlich durch Vermieter"},{name:"Rauchmelder",info:"4 Stück, Ei Electronics, Batterie bis 2031"}],
+       docs:[{t:"Mietvertrag",d:`${y-4}-03-12`},{t:"Übergabeprotokoll mit Fotos",d:`${y-4}-03-31`},{t:"Hausordnung",d:`${y-4}-03-12`},{t:`Nebenkostenabrechnung ${y-1}`,d:`${y}-05-20`}]},
+      {id:"egr",hnr:"2",name:"Nr. 2, EG rechts",size:58,rooms:2,floor:"Erdgeschoss",tenant:"t2",
+       lease:{cold:560,nk:180,deposit:1680,start:`${y-2}-09-01`,notice:"3 Monate",type:"Indexmiete",next:`${y+1}-01-01`,nextText:"Indexanpassung möglich"},
+       meters:[{id:"m3",type:"Strom",no:"1ESY1167654321",unit:"kWh",price:.34,readings:meterSeries(14880,140,false)},{id:"m4",type:"Wasser kalt",no:"WZ 22-0816",unit:"m³",price:4.4,readings:meterSeries(301,5.1,false)}],
+       circuits:[{no:"F1",rating:"B16",label:"Küche"},{no:"F2",rating:"B16",label:"Wohnen + Schlafen"},{no:"F3",rating:"B16",label:"Bad"},{no:"Q1",rating:"40A 30mA",label:"FI Wohnung",fi:true}],
+       devices:[{name:"Gastherme",info:"Vaillant ecoTEC"},{name:"Rauchmelder",info:"3 Stück"}],
+       docs:[{t:"Mietvertrag",d:`${y-2}-08-10`},{t:"Übergabeprotokoll",d:`${y-2}-08-31`},{t:"Hausordnung",d:`${y-2}-08-10`}]},
+      {id:"ogl",hnr:"2",name:"Nr. 2, OG links",size:72,rooms:3,floor:"Obergeschoss",tenant:null,
+       lease:null,
+       meters:[{id:"m5",type:"Strom",no:"1ESY1169998887",unit:"kWh",price:.34,readings:meterSeries(22010,30,false)}],
+       circuits:[{no:"F1",rating:"B16",label:"Küche"},{no:"F2",rating:"B16",label:"Wohnzimmer"},{no:"F3",rating:"B16",label:"Bad"},{no:"Q1",rating:"40A 30mA",label:"FI Wohnung",fi:true}],
+       devices:[{name:"Rauchmelder",info:"4 Stück"}],docs:[{t:"Übergabeprotokoll Auszug",d:`${y}-08-31`}]},
+      {id:"ogr",hnr:"2",name:"Nr. 2, OG rechts",size:58,rooms:2,floor:"Obergeschoss",tenant:"t3",
+       lease:{cold:575,nk:180,deposit:1725,start:`${y-1}-02-01`,notice:"3 Monate",type:"Standard",next:"",nextText:""},
+       meters:[{id:"m6",type:"Strom",no:"1ESY1164445556",unit:"kWh",price:.34,readings:meterSeries(8800,120,false)},{id:"m7",type:"Wasser kalt",no:"WZ 22-0818",unit:"m³",price:4.4,readings:meterSeries(122,4.2,false)}],
+       circuits:[{no:"F1",rating:"B16",label:"Küche"},{no:"F2",rating:"B16",label:"Wohnen"},{no:"F3",rating:"B16",label:"Bad"},{no:"Q1",rating:"40A 30mA",label:"FI Wohnung",fi:true}],
+       devices:[{name:"Einbauküche",info:"2023, Geräte Siemens"},{name:"Rauchmelder",info:"3 Stück"}],
+       docs:[{t:"Mietvertrag",d:`${y-1}-01-08`},{t:"Übergabeprotokoll",d:`${y-1}-01-31`},{t:"Hausordnung",d:`${y-1}-01-08`}]}
+    ],
+    tenants:[
+      {id:"t1",name:"Familie Schmidt",email:"schmidt@example.de",unit:"egl",code:"HW-4K7Q",active:true},
+      {id:"t2",name:"Herr Yilmaz",email:"yilmaz@example.de",unit:"egr",code:"HW-9P2M",active:true},
+      {id:"t3",name:"Frau Weber",email:"weber@example.de",unit:"ogr",code:"HW-3X8D",active:true}
+    ],
+    houseMeters:[{id:"hm1",type:"Gas (Heizung Haus)",no:"G4 7731209",unit:"m³",price:1.15,readings:meterSeries(41020,520,true)}],
+    notices:[
+      {id:uid(),title:"Wasser abgestellt",body:`Am ${fmtD(addDays(today(),6))} von 8 bis 12 Uhr wird das Wasser im ganzen Haus abgestellt (Austausch Hauptventil).`,date:addDays(today(),6),at:Date.now()-864e5},
+      {id:uid(),title:"Schornsteinfeger",body:"Messung der Gasthermen in allen Wohnungen. Bitte Zugang ermöglichen.",date:addDays(today(),18),at:Date.now()-3*864e5}
+    ],
+    messages:[
+      {id:uid(),unit:"egl",from:"tenant",text:"Hallo, die Haustür schließt seit gestern schwer. Können Sie sich das ansehen?",at:Date.now()-2*864e5},
+      {id:uid(),unit:"egl",from:"landlord",text:"Danke für den Hinweis, ich schicke diese Woche jemanden vorbei.",at:Date.now()-2*864e5+3*36e5},
+      {id:uid(),unit:"ogr",from:"tenant",text:"Ab wann kann ich die Nebenkostenabrechnung erwarten?",at:Date.now()-5*36e5,unread:true}
+    ],
+    damages:[
+      {id:uid(),unit:"ogr",title:"Wasserhahn Bad tropft",desc:"Der Hahn am Waschbecken tropft auch zugedreht.",area:"Bad",urgency:"normal",status:"gemeldet",at:Date.now()-864e5,craft:"",log:[{s:"gemeldet",at:Date.now()-864e5}]},
+      {id:uid(),unit:"ogr",title:"Kellerlicht flackert",desc:"Neonröhre im Kellerflur flackert und geht teilweise aus.",area:"Strom",urgency:"normal",status:"in Bearbeitung",at:Date.now()-2*864e5,craft:"janitor",log:[{s:"gemeldet",at:Date.now()-2*864e5},{s:"in Bearbeitung",at:Date.now()-864e5}]},
+      {id:uid(),unit:"egl",title:"Haustür schließt schwer",desc:"Tür muss fest gedrückt werden, Schloss hakt.",area:"Hauseingang",urgency:"normal",status:"Handwerker beauftragt",at:Date.now()-3*864e5,craft:"c5",log:[{s:"gemeldet",at:Date.now()-3*864e5},{s:"in Bearbeitung",at:Date.now()-2*864e5},{s:"Handwerker beauftragt",at:Date.now()-864e5}]}
+    ],
+    cleaning:{areas:["Treppenhaus EG bis OG","Kellerflur und Hauseingang"],rhythm:1,winter:true,overrides:{},done:{},swaps:[]},
+    waste:{bins:[
+      {type:"Hausmüll",size:"2 × 240 l",loc:"Hof, links neben den Garagen",color:"#4b5563"},
+      {type:"Biomüll",size:"1 × 120 l",loc:"Hof, links neben den Garagen",color:"#7c5a2b"},
+      {type:"Papiertonne",size:"1 × 240 l",loc:"Hof, am Zaun",color:"#2563eb"},
+      {type:"Gelbe Tonne",size:"2 × 240 l",loc:"Hof, neben der Papiertonne",color:"#eab308"}],
+      dates:GEHAAK_DATES,source:GEHAAK_SRC,duty:true},
+    crafts:[
+      {id:"c1",trade:"Elektro",company:"Elektro Hoffmann GmbH",contact:"Herr Hoffmann",phone:"0123 45 67 80",emergency:"0171 234 56 78",note:"Kennt alle Unterverteilungen"},
+      {id:"c2",trade:"Gas und Heizung",company:"Wärmetechnik Becker",contact:"Frau Becker",phone:"0123 45 11 22",emergency:"0160 999 11 22",note:"Wartungsvertrag Gasthermen, Kundennr. 4711"},
+      {id:"c3",trade:"Wasser und Sanitär",company:"Sanitär Krüger",contact:"Herr Krüger",phone:"0123 45 33 44",emergency:"",note:""},
+      {id:"c4",trade:"Schornsteinfeger",company:"Bezirksschornsteinfeger Lang",contact:"Herr Lang",phone:"0123 45 55 66",emergency:"",note:"Zuständig laut Feuerstättenbescheid"},
+      {id:"c5",trade:"Schlüssel und Türen",company:"Schlüsseldienst Meyer",contact:"",phone:"0123 45 77 88",emergency:"0123 45 77 89",note:""}
+    ],
+    market:[{trade:"Dach",company:"Dachdeckerei Nord",area:"Beispielstadt + 20 km",rating:4.8,jobs:31}],
+    home:{name:"Eigenheim Im Gehaak",city:"99887 Georgenthal",built:1998,size:142,
+      tasks:[
+        {id:uid(),title:"Dachrinne reinigen",cat:"Außen",months:6,last:addDays(today(),-200),craft:""},
+        {id:uid(),title:"Heizung warten lassen",cat:"Heizung",months:12,last:addDays(today(),-340),craft:"c2"},
+        {id:uid(),title:"Rauchmelder testen",cat:"Sicherheit",months:12,last:addDays(today(),-400),craft:""},
+        {id:uid(),title:"FI-Schalter Prüftaste drücken",cat:"Elektrik",months:6,last:addDays(today(),-90),craft:""},
+        {id:uid(),title:"Rückstauklappe Keller prüfen",cat:"Abwasser",months:6,last:addDays(today(),-150),craft:"c3"},
+        {id:uid(),title:"Außenwasserhahn winterfest machen",cat:"Außen",months:12,last:addDays(today(),-330),craft:""},
+        {id:uid(),title:"Schornsteinfeger Messung",cat:"Heizung",months:12,last:addDays(today(),-120),craft:"c4"}],
+      circuits:[
+        {area:"Keller",no:"Q1",rating:"40A 30mA",label:"FI Keller + Außen",fi:true},{area:"Keller",no:"F1",rating:"B16",label:"Waschmaschine",parent:"Q1"},{area:"Keller",no:"F2",rating:"B16",label:"Trockner",parent:"Q1"},{area:"Keller",no:"F3",rating:"B16",label:"Heizung + Pumpen",parent:""},{area:"Keller",no:"F4",rating:"B16",label:"Außensteckdosen Terrasse",parent:"Q1"},
+        {area:"Erdgeschoss",no:"Q2",rating:"40A 30mA",label:"FI Erdgeschoss",fi:true},{area:"Erdgeschoss",no:"F5",rating:"B16",label:"Küche Arbeitsplatte",parent:"Q2"},{area:"Erdgeschoss",no:"F6",rating:"B3×16",label:"Herd",parent:""},{area:"Erdgeschoss",no:"F7",rating:"B16",label:"Wohnzimmer + Essen",parent:"Q2"},{area:"Erdgeschoss",no:"F8",rating:"B10",label:"Licht EG + Flur",parent:"Q2"},
+        {area:"Obergeschoss",no:"Q3",rating:"40A 30mA",label:"FI Obergeschoss",fi:true},{area:"Obergeschoss",no:"F9",rating:"B16",label:"Bad OG",parent:"Q3"},{area:"Obergeschoss",no:"F10",rating:"B16",label:"Schlafzimmer + Kinderzimmer",parent:"Q3"},{area:"Obergeschoss",no:"F11",rating:"B10",label:"Licht OG",parent:"Q3"},
+        {area:"Garage",no:"Q4",rating:"40A 30mA Typ B",label:"FI Wallbox",fi:true},{area:"Garage",no:"F12",rating:"C3×16",label:"Wallbox 11 kW",parent:"Q4"}],
+      plans:[
+        {id:uid(),title:"Grundriss Erdgeschoss",kind:"Grundriss",marks:[]},
+        {id:uid(),title:"Grundriss Obergeschoss",kind:"Grundriss",marks:[]},
+        {id:uid(),title:"Elektroplan Keller und EG",kind:"Elektroplan",marks:["Hauptverteiler Keller, Raum 0.03","Hausanschlusskasten Keller Nordwand"]},
+        {id:uid(),title:"Abwasserplan Grundleitungen",kind:"Abwasserplan",marks:["Revisionsöffnung Keller, Waschküche","Rückstauklappe vor Kontrollschacht","Kontrollschacht Vorgarten, 1,40 m tief","Regenwasser getrennt in Zisterne"]},
+        {id:uid(),title:"Wasserleitungen",kind:"Leitungsplan",marks:["Hauptabsperrung Wasser Keller, neben Zähler","Absperrung Außenwasserhahn Garage"]},
+        {id:uid(),title:"Lageplan mit Hausanschlüssen",kind:"Lageplan",marks:["Gasleitung Einführung Westseite","Glasfaser Hausübergabepunkt Keller"]}],
+      meters:[{id:"hm-s",type:"Strom",no:"1ESY1160001122",unit:"kWh",price:.34,readings:meterSeries(45100,330,false)},{id:"hm-g",type:"Gas",no:"G4 1122334",unit:"m³",price:1.15,readings:meterSeries(19900,140,true)},{id:"hm-w",type:"Wasser",no:"WZ 19-4455",unit:"m³",price:4.6,readings:meterSeries(1800,11,false)}],
+      contracts:[
+        {kind:"Wohngebäudeversicherung",provider:"Beispiel Versicherung AG",no:"WG-4711-22",premium:689,pay:"jährlich",due:addDays(today(),65),until:addDays(today(),430),notice:3},
+        {kind:"Hausratversicherung",provider:"Muster Versicherung AG",no:"HR-0815",premium:14.9,pay:"monatlich",due:addDays(today(),3),until:addDays(today(),95),notice:3},
+        {kind:"Stromvertrag",provider:"Stadtwerke Beispielstadt",no:"STR-55102",premium:95,pay:"monatlich",due:addDays(today(),3),until:addDays(today(),210),notice:1},
+        {kind:"Wartungsvertrag Heizung",provider:"Wärmetechnik Becker",no:"WV-221",premium:189,pay:"jährlich",due:addDays(today(),120),until:"",notice:0}],
+      waste:{bins:[{type:"Hausmüll",size:"120 l",loc:"Carport, rechts",color:"#4b5563"},{type:"Biomüll",size:"120 l",loc:"Carport, rechts",color:"#7c5a2b"},{type:"Papiertonne",size:"240 l",loc:"Garage, hinten links",color:"#2563eb"},{type:"Gelbe Tonne",size:"240 l",loc:"Garage, rechts",color:"#eab308"}],
+        dates:GEHAAK_DATES,source:GEHAAK_SRC}},
+    emerg:{last:Date.parse("2026-11-28T15:30:00"),changes:[{at:Date.parse("2026-11-28T15:30:00"),text:"Störungsnummern Strom, Gas, Wasser für Im Gehaak, 99887 Georgenthal an den offiziellen Seiten geprüft"},{at:Date.now()-2*864e5,text:"Beispielbetrieb Sanitär Krüger: Notdienst jetzt auch am Wochenende"}],
+      general:[{label:"Feuerwehr und Rettungsdienst",phone:"112"},{label:"Polizei",phone:"110"},{label:"Ärztlicher Bereitschaftsdienst",phone:"116 117"}],
+      utilities:[
+        {id:"u1",kind:"Strom",org:"TEN Thüringer Energienetze",phone:"0800 686-1166",src:"Stromnetz, 24 h · Quelle: thueringer-energienetze.com",tenant:true},
+        {id:"u2",kind:"Gas",org:"Ohra Energie GmbH",phone:"03622 621-6",src:"24h-Notruf Gasnetz · Quelle: ohraenergie.de",tenant:true},
+        {id:"u3",kind:"Wasser",org:"WAZV Apfelstädt-Ohra",phone:"03624 31703-33",src:"Bereitschaftsdienst · Quelle: wazv-ao.de",tenant:true},
+        {id:"u4",kind:"Abwasser",org:"WAZV Apfelstädt-Ohra",phone:"03624 31703-33",src:"Bereitschaftsdienst · Quelle: wazv-ao.de",tenant:false}],
+      verified:Date.parse("2026-11-28T15:30:00"),
+      avail:{c1:{now:true,until:"22:00",upd:Date.now()-2*36e5},c2:{now:true,until:"rund um die Uhr",upd:Date.now()-30*6e4},c3:{now:false,until:"ab morgen 7:00",upd:Date.now()-5*36e5},c5:{now:true,until:"rund um die Uhr",upd:Date.now()-864e5}},
+      tenantCraft:{c1:true,c2:true,c3:true,c5:true},
+      market:[{trade:"Wasser und Sanitär",company:"Rohrnotdienst 24",phone:"0800 555 24 24",until:"rund um die Uhr",dist:"4 km"}],
+      steps:[{t:"Wasserrohrbruch",d:"Hauptabsperrung Wasser im Keller neben dem Wasserzähler schließen, dann Sanitär-Notdienst rufen. Liegt der Schaden vor dem Wasserzähler oder in der Straße: Bereitschaftsdienst des Zweckverbands.",trade:"Wasser und Sanitär",util:"Wasser"},
+             {t:"Gasgeruch",d:"Kein Licht schalten, Fenster öffnen, Haus verlassen, draußen die Gas-Störungsnummer oder 112 anrufen.",util:"Gas"},
+             {t:"Stromausfall in einer Wohnung",d:"Sicherungen und FI-Schalter im Wohnungsverteiler prüfen. Ist das ganze Haus betroffen: Störung Strom anrufen.",util:"Strom"},
+             {t:"Heizung ausgefallen",d:"Druck an der Therme prüfen (1 bis 2 bar), Störung quittieren. Sonst Heizungs-Notdienst.",trade:"Gas und Heizung"},
+             {t:"Ausgesperrt",d:"Schlüsseldienst aus der Liste anrufen, keine Firmen aus Suchmaschinen-Werbung.",trade:"Schlüssel und Türen"}]},
+    janitor:{name:"Herr Becker",company:"Hausmeisterservice Becker (Beispiel)",phone:"0170 000 00 00"},
+    reports:[
+      {id:uid(),at:Date.now()-3*864e5,kind:"Rundgang",title:"Monatlicher Rundgang",text:"Alles in Ordnung. Kellerfenster Nord gekippt vorgefunden und geschlossen.",min:35,material:"",photo:""},
+      {id:uid(),at:Date.now()-8*864e5,kind:"Einsatz",title:"Leuchtmittel Hauseingang getauscht",text:"LED-Leuchtmittel E27 ersetzt, Bewegungsmelder neu eingestellt.",min:20,material:"1× LED E27 9 W",photo:""}],
+    assign:seedAssign(),
+    v:7,role:"owner",tenantView:"t1"
+  };
+}
+const GEHAAK_DATES=[{"type": "Biomüll", "date": "2026-12-03"}, {"type": "Hausmüll", "date": "2026-12-04"}, {"type": "Gelbe Tonne", "date": "2026-12-04"}, {"type": "Papiertonne", "date": "2026-12-16"}, {"type": "Biomüll", "date": "2026-12-17"}, {"type": "Gelbe Tonne", "date": "2026-12-19"}, {"type": "Hausmüll", "date": "2026-12-30"}, {"type": "Biomüll", "date": "2026-12-31"}, {"type": "Papiertonne", "date": "2027-01-13"}, {"type": "Hausmüll", "date": "2027-01-14"}, {"type": "Biomüll", "date": "2027-01-14"}, {"type": "Gelbe Tonne", "date": "2027-01-15"}, {"type": "Biomüll", "date": "2027-01-28"}, {"type": "Hausmüll", "date": "2027-02-04"}, {"type": "Gelbe Tonne", "date": "2027-02-05"}, {"type": "Papiertonne", "date": "2027-02-10"}, {"type": "Biomüll", "date": "2027-02-11"}, {"type": "Hausmüll", "date": "2027-02-25"}, {"type": "Biomüll", "date": "2027-02-25"}, {"type": "Gelbe Tonne", "date": "2027-02-26"}, {"type": "Papiertonne", "date": "2027-03-10"}, {"type": "Biomüll", "date": "2027-03-11"}, {"type": "Hausmüll", "date": "2027-03-18"}, {"type": "Gelbe Tonne", "date": "2027-03-19"}, {"type": "Biomüll", "date": "2027-03-25"}, {"type": "Papiertonne", "date": "2027-04-07"}, {"type": "Hausmüll", "date": "2027-04-08"}, {"type": "Biomüll", "date": "2027-04-08"}, {"type": "Gelbe Tonne", "date": "2027-04-09"}, {"type": "Biomüll", "date": "2027-04-22"}, {"type": "Hausmüll", "date": "2027-04-29"}, {"type": "Gelbe Tonne", "date": "2027-04-30"}, {"type": "Biomüll", "date": "2027-05-05"}, {"type": "Papiertonne", "date": "2027-05-05"}, {"type": "Hausmüll", "date": "2027-05-20"}, {"type": "Biomüll", "date": "2027-05-20"}, {"type": "Gelbe Tonne", "date": "2027-05-21"}, {"type": "Papiertonne", "date": "2027-06-02"}, {"type": "Biomüll", "date": "2027-06-03"}, {"type": "Hausmüll", "date": "2027-06-10"}, {"type": "Gelbe Tonne", "date": "2027-06-11"}, {"type": "Biomüll", "date": "2027-06-17"}, {"type": "Papiertonne", "date": "2027-06-30"}, {"type": "Hausmüll", "date": "2027-07-01"}, {"type": "Biomüll", "date": "2027-07-01"}, {"type": "Gelbe Tonne", "date": "2027-07-02"}, {"type": "Biomüll", "date": "2027-07-15"}, {"type": "Hausmüll", "date": "2027-07-22"}, {"type": "Gelbe Tonne", "date": "2027-07-23"}, {"type": "Papiertonne", "date": "2027-07-28"}, {"type": "Biomüll", "date": "2027-07-29"}, {"type": "Hausmüll", "date": "2027-08-12"}, {"type": "Biomüll", "date": "2027-08-12"}, {"type": "Gelbe Tonne", "date": "2027-08-13"}, {"type": "Papiertonne", "date": "2027-08-25"}, {"type": "Biomüll", "date": "2027-08-26"}, {"type": "Hausmüll", "date": "2027-09-02"}, {"type": "Gelbe Tonne", "date": "2027-09-03"}, {"type": "Biomüll", "date": "2027-09-09"}, {"type": "Papiertonne", "date": "2027-09-22"}, {"type": "Hausmüll", "date": "2027-09-23"}, {"type": "Biomüll", "date": "2027-09-23"}, {"type": "Gelbe Tonne", "date": "2027-09-24"}, {"type": "Biomüll", "date": "2027-10-07"}, {"type": "Hausmüll", "date": "2027-10-14"}, {"type": "Gelbe Tonne", "date": "2027-10-15"}, {"type": "Papiertonne", "date": "2027-10-20"}, {"type": "Biomüll", "date": "2027-10-21"}, {"type": "Hausmüll", "date": "2027-11-04"}, {"type": "Biomüll", "date": "2027-11-04"}, {"type": "Gelbe Tonne", "date": "2027-11-05"}, {"type": "Papiertonne", "date": "2027-11-17"}, {"type": "Biomüll", "date": "2027-11-18"}, {"type": "Hausmüll", "date": "2027-11-25"}, {"type": "Gelbe Tonne", "date": "2027-11-26"}, {"type": "Biomüll", "date": "2027-12-02"}, {"type": "Papiertonne", "date": "2027-12-15"}, {"type": "Hausmüll", "date": "2027-12-16"}, {"type": "Biomüll", "date": "2027-12-16"}, {"type": "Gelbe Tonne", "date": "2027-12-17"}, {"type": "Biomüll", "date": "2027-12-30"}];
+const GEHAAK_SRC={provider:"awido",city:"Georgenthal",street:"Im Gehaak",key:"",map:{"Hausmüll":"Hausmüll","Biomüll":"Biomüll","Gelbe Tonne":"Gelbe Tonne","Papiertonne":"Papiertonne","Problemmüll":"ignorieren"},last:Date.parse("2026-11-28T15:20:00"),live:true};
+const TASK_TPL={
+  "Rauchmelder testen":{repeat:12,proof:true,items:["Prüftaste an jedem Rauchmelder gedrückt, Signalton ertönt","Kein Melder abgedeckt oder verschmutzt","Keine Warnpieptöne (Batterie)"]},
+  "Hausrundgang":{repeat:1,proof:false,items:["Keller trocken, kein Wasser am Boden","Keller- und Haustür schließen richtig","Treppenhausbeleuchtung funktioniert","Fluchtwege frei, nichts abgestellt","Mülltonnenplatz ordentlich"]},
+  "Heizraum-Kontrolle":{repeat:1,proof:true,items:["Anlagendruck zwischen 1 und 2 bar","Keine Störungsanzeige an der Heizung","Keine Tropfen oder Pfützen an Leitungen"]},
+  "Winterdienst":{repeat:0,proof:false,items:["Gehweg vor dem Haus geräumt","Gestreut (Splitt, kein Salz)","Zugang zu den Mülltonnen frei"]},
+  "Sonstiges":{repeat:0,proof:false,items:[]}};
+const REPEAT={0:"einmalig",1:"monatlich",3:"vierteljährlich",6:"halbjährlich",12:"jährlich"};
+function seedAssign(){const y=new Date().getFullYear();return [
+  {id:uid(),title:"Heizraum-Kontrolle",to:"janitor",unit:null,due:addDays(today(),2),repeat:1,proof:true,items:TASK_TPL["Heizraum-Kontrolle"].items,status:"offen",note:"Druck notieren, Foto vom Manometer.",at:Date.now()-864e5},
+  {id:uid(),title:"Streugut auffüllen, Winterdienst vorbereiten",to:"janitor",unit:null,due:addDays(today(),5),repeat:0,proof:false,items:["Streugutkiste am Eingang voll","Schneeschieber vorhanden und intakt"],status:"offen",note:"",at:Date.now()-864e5},
+  {id:uid(),title:"Rauchmelder testen",unit:"egl",due:addDays(today(),10),repeat:12,proof:true,items:TASK_TPL["Rauchmelder testen"].items,status:"offen",note:"Bitte alle 4 Melder testen. Wartung liegt laut Mietvertrag bei euch.",at:Date.now()-2*864e5},
+  {id:uid(),title:"Rauchmelder testen",unit:"egr",due:addDays(today(),10),repeat:12,proof:true,items:TASK_TPL["Rauchmelder testen"].items,status:"offen",note:"",at:Date.now()-2*864e5},
+  {id:uid(),title:"Rauchmelder testen",unit:"ogr",due:addDays(today(),10),repeat:12,proof:true,items:TASK_TPL["Rauchmelder testen"].items,status:"erledigt",note:"",at:Date.now()-2*864e5,
+   result:{at:Date.now()-864e5,checks:{0:"ok",1:"ok",2:"ok"},text:"Alle 3 Melder piepen.",photo:""}},
+  {id:uid(),title:"Hausrundgang",unit:"egl",due:addDays(today(),3),repeat:1,proof:false,items:TASK_TPL["Hausrundgang"].items,status:"offen",note:"Danke, dass ihr den Rundgang übernehmt (Mietminderung 20 €/Monat wie besprochen).",at:Date.now()-5*864e5}]}
+const TRADES=["Elektro","Gas und Heizung","Wasser und Sanitär","Dach","Schornsteinfeger","Schlüssel und Türen","Maler","Garten","Sonstiges"];
+const AREA_TRADE={"Bad":"Wasser und Sanitär","Küche":"Wasser und Sanitär","Heizung":"Gas und Heizung","Strom":"Elektro","Hauseingang":"Schlüssel und Türen","Fenster/Türen":"Schlüssel und Türen","Dach":"Dach","Sonstiges":"Sonstiges"};
+const STATUSES=["gemeldet","in Bearbeitung","Handwerker beauftragt","erledigt"];
+
+let S=null;
+function save(){if(!S)return;try{S.ppDraft?localStorage.setItem(ppKey(),JSON.stringify(S.ppDraft)):localStorage.removeItem(ppKey());}catch(e){}if(S.session&&!S.session.onboarding)BE.save(S);}
+function change(fn){fn();save();if(state.only&&state.only.page!=="v-tenants"){const id=state.only.id;const still=(S.assign||[]).some(a=>a.id===id&&a.status==="offen")||S.damages.some(d=>d.id===id&&(state.only.page==="v-dmg"||(d.craft==="janitor"&&d.status!=="erledigt")));if(!still)state.only=null;}render();}
+
+const unitById=id=>S.units.find(u=>u.id===id);
+const tenantById=id=>S.tenants.find(t=>t.id===id);
+const tenantOf=u=>u&&u.tenant?tenantById(u.tenant):null;
+const me=()=>tenantById(S.tenantView);
+const myUnit=()=>{const t=me();return t?unitById(t.unit):null};
+const isLL=()=>S.role==="landlord";
+
+/* ---------------- cleaning rotation ---------------- */
+function occupied(h){return S.units.filter(u=>u.tenant&&tenantById(u.tenant)?.active&&(!h||u.hnr===h))}
+const hnum=h=>parseInt(h,10)||0;
+function houses(){return [...new Set(S.units.map(u=>u.hnr||"2"))].sort((a,b)=>hnum(a)-hnum(b)||a.localeCompare(b))}
+const short=u=>u?String(u.name).replace(/^Nr\. [^,]+, /,""):"";
+const sortUnits=list=>[...list].sort((a,b)=>hnum(a.hnr)-hnum(b.hnr)||(tenantOf(a)?0:1)-(tenantOf(b)?0:1)||(tenantOf(a)?.name||"").localeCompare(tenantOf(b)?.name||"","de")||a.name.localeCompare(b.name,"de"));
+function unitOptions(withAllPerHouse){return houses().map(h=>`<optgroup label="${esc(street())} ${esc(h)}">${withAllPerHouse?`<option value="__h:${esc(h)}">Alle Wohnungen in Nr. ${esc(h)}</option>`:""}${sortUnits(occupied(h)).map(u=>`<option value="${u.id}">${esc(tenantOf(u).name)} · ${esc(short(u))}</option>`).join("")}</optgroup>`).join("")}
+function cleaningWeeks(n,h){h=h||houses()[0];
+  const occ=occupied(h); if(!occ.length) return [];
+  const base=mondayOf(today()); const out=[];
+  for(let i=0;i<n;i++){const wk=addDays(base,i*7*S.cleaning.rhythm);const idx=Math.round(D(wk)/864e5/7);
+    out.push({wk,kw:weekNo(wk),slots:S.cleaning.areas.map((a,ai)=>{const key=wk+"|"+ai+"|"+h;const u=S.cleaning.overrides[key]||occ[(idx+ai)%occ.length].id;return {key,area:a,unit:u,done:!!S.cleaning.done[key]}})});}
+  return out;
+}
+/* ---------------- waste dates ---------------- */
+function wasteDates(weeks,W){W=W||S.waste;
+  if(W.dates&&W.source){const end=addDays(today(),weeks*7);return W.dates.filter(d=>d.date>=today()&&d.date<=end);}
+  const base=mondayOf(today());const out=[];
+  for(let w=0;w<weeks;w++){const mon=addDays(base,w*7);const idx=Math.round(D(mon)/864e5/7);
+    (W.rules||[]).forEach(r=>{if((idx+r.off)%r.every===0){const d=addDays(mon,r.wd);if(daysUntil(d)>=0)out.push({type:r.type,date:d});}});}
+  return out.sort((a,b)=>a.date.localeCompare(b.date));
+}
+const binColor=(t,W)=>((W||S.waste).bins.find(b=>b.type===t)||{}).color||"#888";
+
+/* ---------------- meters ---------------- */
+function monthly(m){ // consumption per month: {year:{month:value}}
+  const r=[...m.readings].sort((a,b)=>a.d.localeCompare(b.d));const out={};
+  for(let i=1;i<r.length;i++){const d=D(r[i].d);const y=d.getFullYear(),mo=d.getMonth();(out[y]=out[y]||{})[mo]=(out[y][mo]||0)+(r[i].v-r[i-1].v);}
+  return out;
+}
+function yearTotal(m,y){const mm=monthly(m)[y]||{};return Object.values(mm).reduce((a,b)=>a+b,0)}
+function chart(m){
+  const mm=monthly(m);const y=new Date().getFullYear();const cur=mm[y]||{},prev=mm[y-1]||{};
+  const vals=[...Object.values(cur),...Object.values(prev)];if(!vals.length) return '<p class="small muted">Noch zu wenig Ablesungen für eine Grafik.</p>';
+  const raw=Math.max(...vals);const mag=Math.pow(10,Math.floor(Math.log10(raw/4)));const step=[1,2,2.5,5,10].map(k=>k*mag).find(k=>k*4>=raw);const max=step*4;const W=640,H=230,L=46,B=28,T=14,R=8;const bw=(W-L-R)/12;
+  const Y=v=>T+(H-T-B)*(1-v/max);const ticks=[0,1,2,3,4].map(i=>step*i);
+  const mon=["Jan","Feb","Mär","Apr","Mai","Jun","Jul","Aug","Sep","Okt","Nov","Dez"];
+  let g=ticks.map(t=>`<line x1="${L}" x2="${W-R}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" stroke="var(--line)"/><text x="${L-6}" y="${(Y(t)+4).toFixed(1)}" text-anchor="end">${num(t)}</text>`).join("");
+  for(let i=0;i<12;i++){const x=L+i*bw;const w=bw*0.36;
+    if(prev[i]!=null) g+=`<rect x="${(x+bw*0.12).toFixed(1)}" y="${Y(prev[i]).toFixed(1)}" width="${w.toFixed(1)}" height="${(H-B-Y(prev[i])).toFixed(1)}" rx="3" fill="var(--rail)"><title>${mon[i]} ${y-1}: ${num(prev[i],1)} ${m.unit}</title></rect>`;
+    if(cur[i]!=null) g+=`<rect x="${(x+bw*0.52).toFixed(1)}" y="${Y(cur[i]).toFixed(1)}" width="${w.toFixed(1)}" height="${(H-B-Y(cur[i])).toFixed(1)}" rx="3" fill="var(--accent)"><title>${mon[i]} ${y}: ${num(cur[i],1)} ${m.unit}</title></rect>`;
+    g+=`<text x="${(x+bw/2).toFixed(1)}" y="${H-8}" text-anchor="middle">${mon[i]}</text>`;}
+  const tc=yearTotal(m,y),tp=yearTotal(m,y-1);const months=Object.keys(cur).length;
+  const sameP=Object.keys(cur).reduce((s,k)=>s+(prev[k]||0),0);const diff=sameP?((tc-sameP)/sameP*100):0;
+  return `<div class="legend"><span><i style="background:var(--rail)"></i>${y-1}</span><span><i style="background:var(--accent)"></i>${y}</span><span class="muted small">${m.unit} pro Monat</span></div>
+  <div class="chartwrap"><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Monatsverbrauch ${y} gegen ${y-1}">${g}</svg></div>
+  <div class="kpis">
+    <div class="kpi"><span class="l">${y} bisher</span><span class="v">${num(tc)}</span><span class="s">${m.unit} in ${months} Monaten</span></div>
+    <div class="kpi"><span class="l">Vergleich Vorjahr</span><span class="v ${diff>3?"bad":diff<-3?"ok":""}">${diff>0?"+":""}${num(diff)} %</span><span class="s">gleicher Zeitraum</span></div>
+    <div class="kpi"><span class="l">${y-1} gesamt</span><span class="v">${num(tp)}</span><span class="s">${m.price?eur(tp*m.price):""}</span></div>
+  </div>`;
+}
+
+/* ---------------- capabilities ---------------- */
+let sampleP=null;const getSample=()=>sampleP||(sampleP=Promise.resolve(window.claude?.use?.("sample")).catch(()=>null));
+async function shrink(file,max=1800){try{const bmp=await createImageBitmap(file);const s=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement("canvas");c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(b=>r(b||file),"image/jpeg",.85));}catch(e){return file}}
+
+/* ---------------- navigation ---------------- */
+const ICONS={
+  home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  units:'<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M8 7h3M13 7h3M8 11h3M13 11h3M8 15h3M13 15h3"/>',
+  chat:'<path d="M4 5h16v11H9l-5 4z"/>',
+  damage:'<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
+  clean:'<path d="M14 3l-4 8M6 13h12l-1.5 8h-9z"/>',
+  waste:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',
+  meter:'<path d="M3.5 16a8.5 8.5 0 1 1 17 0"/><path d="M12 16l4.5-5"/>',
+  craft:'<path d="M14.5 5.5a4 4 0 0 0-5 5L4 16l4 4 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5z"/>',
+  flat:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M10 21v-6h4v6"/>',
+  house:'<rect x="3" y="8" width="18" height="13" rx="1"/><path d="M3 8l9-5 9 5M8 21v-5h8v5"/>',
+  bolt:'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  map:'<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/>',
+  bell:'<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+  shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  check:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  people:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8.4 5 2.8 5 5.8"/>',
+  sos:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'};
+const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
+const NAV={
+  landlord:[["v-start","Übersicht","home"],["v-units","Wohnungen","units"],["v-tenants","Mieter","people"],["v-msg","Nachrichten","chat"],["v-dmg","Schäden","damage"],["v-tasks","Aufgaben","check"],["v-clean","Reinigung","clean"],["v-waste","Müll","waste"],["v-sos","Notdienste","sos"],["v-meter","Zähler","meter"],["v-craft","Handwerker","craft"],["v-set","Einstellungen","gear"]],
+  owner:[["o-start","Übersicht","home"],["o-strom","Stromkreise","bolt"],["o-plans","Pläne","map"],["o-tasks","Wartung","bell"],["o-meter","Zähler","meter"],["o-docs","Verträge","shield"],["o-waste","Müll","waste"],["o-sos","Notdienste","sos"],["o-craft","Handwerker","craft"],["o-set","Einstellungen","gear"]],
+  janitor:[["h-start","Übersicht","home"],["h-tasks","Offene Aufgaben","check"],["h-report","Berichte","units"],["h-house","Hausinfos","house"],["h-set","Einstellungen","gear"]],
+  tenant:[["t-start","Start","home"],["t-tasks","Aufgaben","check"],["t-flat","Meine Wohnung","flat"],["t-dmg","Meldungen","damage"],["t-meter","Zähler","meter"],["t-msg","Nachrichten","chat"],["t-house","Haus","house"],["t-set","Einstellungen","gear"]]};
+const state={unit:null,unitTab:"mieter",chat:null,meterUnit:null,meterId:null,mscan:null};
+const HIDDEN={landlord:["v-pp","v-ppview"],tenant:["t-ppview"],owner:[],janitor:[]};
+function route(){const h=location.hash.slice(1);const list=[...NAV[S.role].map(n=>n[0]),...(HIDDEN[S.role]||[])];if(h==="mehr")return "mehr";return list.includes(h)?h:list[0]}
+function roleOptions(){return `<option value="owner" ${S.role==="owner"?"selected":""}>Eigenheim</option><option value="landlord" ${S.role==="landlord"?"selected":""}>Vermieter / Hausverwaltung</option><option value="janitor" ${S.role==="janitor"?"selected":""}>Hausmeister</option>`+S.tenants.filter(t=>t.active).map(t=>`<option value="${t.id}" ${S.role==="tenant"&&S.tenantView===t.id?"selected":""}>Mieter: ${esc(t.name)} (${esc(unitById(t.unit)?.name)})</option>`).join("")}
+
+/* ---------------- views ---------------- */
+const V={};
+V["v-start"]=()=>{
+  const occ=occupied().length;const open=S.damages.filter(d=>d.status!=="erledigt");const unread=S.messages.filter(m=>m.unread&&m.from==="tenant").length;
+  const wd=wasteDates(2)[0];const cws=houses().map(h=>({h,w:cleaningWeeks(1,h)[0]})).filter(x=>x.w);
+  return `<div><div class="eyebrow">${esc(S.house.name)}, ${esc(S.house.city)}</div><h2>Übersicht</h2></div>
+  <div class="kpis">
+    <a class="kpi kbtn" href="#v-units"><span class="l">Wohnungen</span><span class="v">${occ}/${S.units.length}</span><span class="s">vermietet</span></a>
+    <button type="button" class="kpi kbtn" data-sheet="ll-dmg"><span class="l">Offene Schäden</span><span class="v ${open.length?"warn":"ok"}">${open.length}</span><span class="s">${open.filter(d=>d.urgency==="dringend").length} dringend <span class="go">›</span></span></button>
+    <button type="button" class="kpi kbtn" data-sheet="ll-msg"><span class="l">Neue Nachrichten</span><span class="v ${unread?"warn":""}">${unread}</span><span class="s">von Mietern <span class="go">›</span></span></button>
+    <div class="kpi"><span class="l">Mieteinnahmen</span><span class="v">${eur(S.units.reduce((s,u)=>s+(u.tenant&&u.lease?u.lease.cold:0),0))}</span><span class="s">kalt pro Monat</span></div>
+  </div>
+  <div class="cols">
+    <section class="box"><div class="row spread"><h3>Offene Schäden</h3><a class="btn" href="#v-dmg">Alle</a></div><div class="list">${open.map(d=>`<div class="item clickable" data-open="v-dmg|${d.id}" tabindex="0" role="button"><span class="dot ${d.urgency==="dringend"?"p-bad":"p-warn"}"></span><div><div class="t">${esc(d.title)}</div><div class="d">${esc(unitById(d.unit)?.name)} · ${esc(fmtT(d.at))}</div></div><span class="pill ${statusCls(d.status)}">${esc(d.status)}</span></div>`).join("")||'<p class="muted small">Keine offenen Schäden.</p>'}</div></section>
+    <section class="box"><div class="row spread"><h3>Aufgaben an Mieter</h3><a class="btn" href="#v-tasks">Alle</a></div><div class="list">${(S.assign||[]).filter(a=>a.status==="offen").sort((a,b)=>a.due.localeCompare(b.due)).slice(0,4).map(a=>`<div class="item clickable" data-open="v-tasks|${a.id}" tabindex="0" role="button"><span class="dot ${dueCls(a)}"></span><div><div class="t">${esc(a.title)}</div><div class="d">${esc(unitById(a.unit)?.name)}</div></div><span class="pill ${dueCls(a)}">${esc(dueTxt(a))}</span></div>`).join("")||'<p class="muted small">Keine offenen Aufgaben.</p>'}</div></section>
+    <section class="box"><h3>Diese Woche</h3><div class="list">
+      ${cws.flatMap(({h,w})=>w.slots.map(s=>({h,s}))).map(({h,s})=>`<div class="item"><span class="dot ${s.done?"p-ok":"p-warn"}"></span><div><div class="t">Nr. ${esc(h)}: ${esc(s.area)}</div><div class="d">${esc(tenantOf(unitById(s.unit))?.name)}, ${esc(short(unitById(s.unit)))}</div></div><span class="pill ${s.done?"p-ok":"p-mute"}">${s.done?"erledigt":"offen"}</span></div>`).join("")}
+      ${wd?`<div class="item"><span class="dot" style="color:${wd&&binColor(wd.type)}"></span><div><div class="t">Müllabfuhr: ${esc(wd.type)}</div><div class="d">${esc(fmtDay(wd.date))}</div></div><span class="pill p-mute">${daysUntil(wd.date)===0?"heute":daysUntil(wd.date)===1?"morgen":"in "+daysUntil(wd.date)+" T."}</span></div>`:""}
+    </div></section>
+    <section class="box"><div class="row spread"><h3>Aushänge</h3><a class="btn" href="#v-msg">Neuer Aushang</a></div><div class="list">${S.notices.map(n=>`<div class="item"><span class="dot p-ok"></span><div><div class="t">${esc(n.title)}</div><div class="d">${esc(n.body)}</div></div><span></span></div>`).join("")||'<p class="muted small">Keine Aushänge.</p>'}</div></section>
+  </div>`;
+};
+V["v-units"]=()=>{
+  if(state.unit) return unitDetail(unitById(state.unit));
+  const hs=houses();const H=state.uh&&hs.includes(state.uh)?state.uh:"";const q=(state.uq||"").toLowerCase();
+  const shown=sortUnits(S.units.filter(u=>!H||u.hnr===H));
+  return `<div><div class="eyebrow">${esc(S.house.name)}, ${esc(S.house.city)}</div><h2>Wohnungen</h2></div>
+  <div class="row"><button type="button" class="primary" id="unitnewbtn">+ Wohnung anlegen</button></div>${state.unitnew?`<section class="box"><form class="add" id="f-unitnew" style="border:0;padding:0"><label style="flex:0 1 120px">Hausnummer<input name="hnr" required value="${esc(houses()[0]||"")}"></label><label style="flex:2 1 200px">Lage<input name="label" required placeholder="z. B. 2. OG links"></label><label style="flex:1 1 160px">Etage<select name="floor"><option>Erdgeschoss</option><option>1. Obergeschoss</option><option>2. Obergeschoss</option><option>3. Obergeschoss</option><option>Dachgeschoss</option><option>Untergeschoss</option></select></label><label style="flex:0 1 110px">m²<input name="size" type="number" min="0" step="0.1"></label><label style="flex:0 1 110px">Zimmer<input name="rooms" type="number" min="0" step="0.5"></label><button class="primary" type="submit">Anlegen</button></form></section>`:""}
+  <section class="box filterbox"><div class="fstep"><span class="fnum">1</span><span class="flabel">Hausnummer</span></div>
+    <div class="seg tabs hnrs"><button type="button" data-uh="" aria-pressed="${!H}">Alle <small>${S.units.length}</small></button>${hs.map(h=>`<button type="button" data-uh="${esc(h)}" aria-pressed="${h===H}">${esc(h)} <small>${S.units.filter(u=>u.hnr===h).length}</small></button>`).join("")}</div>
+    <div class="fstep"><span class="fnum">2</span><label class="flabel" for="uq">Name</label></div>
+    <input id="uq" type="search" placeholder="Mieter oder Wohnung suchen, z. B. Krause" value="${esc(state.uq||"")}" autocomplete="off">
+    <span class="small muted" id="ucount" role="status"></span></section>
+  ${(H?[H]:hs).map(h=>{const list=shown.filter(u=>u.hnr===h);return `<section class="hgroup" data-hgroup="${esc(h)}"><div class="hhead"><div class="hstreet">${esc(street())} <b>${esc(h)}</b></div><div class="hmeta"><span><b>${list.filter(u=>u.tenant).length}</b> von ${list.length} vermietet</span></div></div>
+  <div class="cards">${list.map(u=>{const t=tenantOf(u);return `<button type="button" class="ucard" data-unit="${u.id}" data-q="${esc(((t?t.name:"")+" "+u.name+" "+u.floor).toLowerCase())}">
+    <span class="row spread" style="width:100%"><span class="uname">${t?esc(t.name):"Frei"}</span><span class="pill ${t?"p-ok":"p-warn"}">${t?"vermietet":"leer"}</span></span>
+    <span class="utenant" style="margin-top:0">Nr. ${esc(u.hnr)} · ${esc(short(u))}</span>
+    <span class="small muted">${esc(u.floor)} · ${u.size} m² · ${u.rooms} Zimmer</span>
+    <span class="small muted">${u.lease&&t?eur(u.lease.cold)+" kalt + "+eur(u.lease.nk)+" NK":"Mieter einladen"}</span></button>`}).join("")}</div></section>`}).join("")}
+  <section class="box"><h3>Gemeinschaftszähler</h3>${S.houseMeters.map(m=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(m.type)}</div><div class="d mono">${esc(m.no)}</div></div><a class="btn" href="#v-meter">Verlauf</a></div>`).join("")}</section>`;
+};
+function unitDetail(u){
+  const t=tenantOf(u);const tabs=[["akte","Lebensakte"],["uebergabe","Übergabe"],["mieter","Mieter & Zugang"],["vertrag","Mietvertrag"],["zaehler","Zähler"],["strom","Sicherungen"],["ausstattung","Ausstattung"],["docs","Dokumente"],["daten","Bearbeiten"]];
+  const tab=state.unitTab;let body="";
+  if(tab==="mieter"){
+    body=t?`<div class="pairs"><span>Mieter</span><b>${esc(t.name)}</b><span>E-Mail</span><b>${esc(t.email)}</b><span>Zugangscode</span><b class="mono">${esc(t.code)}</b><span>Zugriff</span><b>nur ${esc(u.name)} + Aushänge fürs Haus</b></div>${inviteBox(t)}
+      <p class="small muted" style="margin:0">Der Mieter meldet sich mit dem Code oder dem Einladungslink an und sieht nur diese Wohnung.</p>
+      <div class="row"><button type="button" data-as="${t.id}">Als ${esc(t.name)} ansehen</button><button type="button" class="ghost" id="revoke">Zugang entziehen (Auszug)</button></div>`
+    :`<p style="margin:0">Diese Wohnung ist frei. Lade den neuen Mieter ein. Er bekommt einen Zugang nur für ${esc(u.name)}.</p>
+      <div class="row"><button type="button" class="primary" data-newfor="${u.id}">Mieter anlegen und einladen</button></div>`;
+  }
+  if(tab==="vertrag"){const l=u.lease;
+    body=l&&t?`<div class="pairs"><span>Kaltmiete</span><b>${eur(l.cold)}</b><span>Nebenkosten-Vorauszahlung</span><b>${eur(l.nk)}</b><span>Warmmiete</span><b>${eur(l.cold+l.nk)}</b><span>Kaution</span><b>${eur(l.deposit)}</b><span>Mietbeginn</span><b>${fmtD(l.start)}</b><span>Kündigungsfrist</span><b>${esc(l.notice)}</b><span>Art</span><b>${esc(l.type)}</b></div>
+      ${l.next?`<div class="callout"><b>Erinnerung ${fmtD(l.next)}:</b> ${esc(l.nextText)}</div>`:""}
+      <div class="row"><button type="button" data-file="${esc((u.docs.find(d=>/Mietvertrag/.test(d.t)&&d.file)||{}).file||"")}">Mietvertrag ansehen</button><span class="small muted">Der Mieter sieht den Vertrag nur zum Lesen.</span></div>`
+    :'<p class="muted" style="margin:0">Kein laufender Mietvertrag.</p>';}
+
+  if(tab==="zaehler") body=u.meters.map(m=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(m.type)}</div><div class="d"><span class="mono">${esc(m.no)}</span> · zuletzt ${m.readings.length?`${num(m.readings.at(-1).v,1)} ${esc(m.unit)} am ${fmtD(m.readings.at(-1).d)} (${esc(m.readings.at(-1).by)})`:"noch kein Stand"}</div></div><button type="button" data-chart="${u.id}|${m.id}">Grafik</button></div>`).join("");
+  if(tab==="zaehler") body+=(u.meters.length?"":'<p class="muted small" style="margin:0">Noch keine Zähler.</p>')+meterForms(u.meters);
+  if(tab==="strom") body=`<div class="ftbl"><table class="keep"><thead><tr><th class="c-no">Nr.</th><th class="c-rt">Typ</th><th>Stromkreis</th><th class="c-ck"></th></tr></thead><tbody>${u.circuits.map((c,i)=>`<tr class="${c.fi?"isfi":""}"><td class="c-no">${esc(c.no)}</td><td class="c-rt">${esc(c.rating)}</td><td>${c.fi?'<span class="pill p-warn">FI-Schalter</span> ':""}${esc(c.label)}</td><td class="c-ck"><button type="button" class="ghost mini" data-circdel="${i}" aria-label="Löschen">✕</button></td></tr>`).join("")}</tbody></table></div>${circuitForm(false)}`;
+  if(tab==="ausstattung") body=`<div class="list">${u.devices.map((d,i)=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(d.name)}</div><div class="d">${esc(d.info)}</div></div><button type="button" class="ghost mini" data-devdel="${i}">Löschen</button></div>`).join("")||'<p class="muted small" style="margin:0">Noch nichts eingetragen.</p>'}</div><form class="add" id="f-devnew"><label style="flex:1 1 180px">Gerät oder Ausstattung<input name="name" required placeholder="z. B. Einbauküche"></label><label style="flex:2 1 240px">Details<input name="info" placeholder="z. B. Nolte 2019, Geräte Bosch"></label><button class="primary" type="submit">Hinzufügen</button></form>`;
+  if(tab==="akte") body=lifeHtml(u,false);
+  if(tab==="uebergabe"){const ps=(S.protocols||[]).filter(x=>x.unit===u.id);const dr=S.ppDraft&&S.ppDraft.unit===u.id?S.ppDraft:null;
+    body=`${dr?`<div class="callout">Ein Protokoll (${esc(dr.kind)}) ist in Arbeit, Schritt ${dr.step} von 5. <button type="button" class="mini" data-ppstart="${u.id}">Weitermachen</button></div>`:`<div class="row"><button type="button" class="primary" data-ppstart="${u.id}|Einzug">Protokoll Einzug</button><button type="button" class="primary" data-ppstart="${u.id}|Auszug">Protokoll Auszug</button></div>`}
+    <h3>Bisherige Protokolle</h3><div class="slist">${ps.map(x=>`<button type="button" class="srow" data-ppopen="${x.id}"><span class="dot ${ppDefects(x).length?"p-warn":"p-ok"}"></span><span class="sm"><b>${esc(x.kind)} ${esc(x.tenantName)}</b><span>${fmtD(x.date)} · ${ppDefects(x).length} Mängel · ${x.rooms.reduce((s,r)=>s+r.photos.length,0)} Fotos</span></span><span class="pill p-ok">unterschrieben</span><span class="go">›</span></button>`).join("")||'<p class="muted small" style="margin:0">Noch keine digitalen Protokolle für diese Wohnung.</p>'}</div>`;}
+  if(tab==="docs") body=`<div class="list">${u.docs.map(d=>`<div class="item" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="docic">${icon("units")}</span><div><div class="t">${esc(d.t)}</div><div class="d">${fmtD(d.d)} · ${d.scope==="tenancy"?"nur aktuelle Mietpartei":"für alle Mieter dieser Wohnung"}${d.file?"":" · keine Datei"}</div></div><div class="row"><button type="button" data-file="${esc(d.file||"")}">Öffnen</button><button type="button" class="ghost" data-docdel="${esc(d.id||"")}">Löschen</button></div></div>`).join("")||'<p class="muted small" style="margin:0">Noch keine Dokumente.</p>'}</div>
+    <form class="add" id="f-docnew"><label style="flex:2 1 220px">Titel<input name="t" required placeholder="z. B. Mietvertrag, Hausordnung"></label><label style="flex:0 1 160px">Datum<input name="d" type="date" value="${today()}"></label><label style="flex:1 1 200px">Sichtbar für<select name="scope"><option value="tenancy">nur aktuelle Mietpartei</option><option value="unit">alle Mieter dieser Wohnung</option></select></label><label style="flex:1 1 100%">Datei (PDF oder Foto, bis 8 MB)<input name="file" type="file" accept="application/pdf,image/*"></label><button class="primary" type="submit">Hochladen</button></form>`;
+  if(tab==="daten") body=`<form class="add" id="f-unitedit" style="border:0;padding:0"><label style="flex:0 1 120px">Hausnummer<input name="hnr" required value="${esc(u.hnr)}"></label><label style="flex:2 1 200px">Lage<input name="label" required value="${esc(short(u))}"></label><label style="flex:1 1 160px">Etage<select name="floor">${["Erdgeschoss","Obergeschoss","1. Obergeschoss","2. Obergeschoss","3. Obergeschoss","4. Obergeschoss","Dachgeschoss","Untergeschoss",""].map(f=>`<option ${f===u.floor?"selected":""}>${f}</option>`).join("")}</select></label><label style="flex:0 1 120px">m²<input name="size" type="number" min="0" step="0.1" value="${u.size||""}"></label><label style="flex:0 1 120px">Zimmer<input name="rooms" type="number" min="0" step="0.5" value="${u.rooms||""}"></label><button class="primary" type="submit">Speichern</button></form><div class="row"><button type="button" class="ghost" id="unitdel">Wohnung löschen</button></div>`;
+  return `<div><button type="button" class="back" id="back">‹ Wohnungen</button><h2>${esc(t?t.name:short(u))}</h2><div class="eyebrow">${esc(street())} ${esc(u.hnr)} · ${esc(short(u))}</div><div class="eyebrow">${esc(u.floor)} · ${u.size} m² · ${u.rooms} Zimmer · ${t?esc(t.name):"leer"}</div></div>
+  <div class="seg tabs" role="tablist">${tabs.map(([k,l])=>`<button type="button" role="tab" data-utab="${k}" aria-pressed="${tab===k}">${l}</button>`).join("")}</div>
+  <section class="box">${body}</section>`;
+}
+V["v-msg"]=()=>{
+  const occ=sortUnits(occupied());const unr=occ.find(u=>S.messages.some(m=>m.unit===u.id&&m.unread&&m.from==="tenant"));const cur=state.chat&&occ.some(u=>u.id===state.chat)?state.chat:(unr||occ[0])?.id;
+  if(cur&&S.messages.some(m=>m.unit===cur&&m.from==="tenant"&&m.unread)){S.messages.forEach(m=>{if(m.unit===cur&&m.from==="tenant")m.unread=false});setTimeout(save,0);}
+  return `<h2>Nachrichten</h2>
+  <section class="box"><h3>Aushang an Mieter</h3><p class="small muted" style="margin:0">Erscheint bei allen Mietern des Hauses. Mit Datum gibt es am Vortag eine Erinnerung.</p>
+    <form class="add" id="f-notice" style="border:0;padding:0"><label style="flex:1 1 200px">An<select name="hnr"><option value="">Alle Häuser</option>${houses().map(h=>`<option value="${esc(h)}">${esc(street())} ${esc(h)}</option>`).join("")}</select></label><label>Titel<input name="title" required placeholder="z. B. Ablesung Heizung"></label><label style="flex:0 1 170px">Datum (optional)<input name="date" type="date"></label><label style="flex:1 1 100%">Text<textarea name="body" rows="2" required placeholder="Was sollen die Mieter wissen?"></textarea></label><button class="primary" type="submit">An alle senden</button></form></section>
+  <section class="box"><h3>Einzelnachrichten</h3>
+    <label class="small muted" for="chatsel">Mieter (erst Hausnummer, dann Name)</label><select id="chatsel">${houses().map(h=>`<optgroup label="${esc(street())} ${esc(h)}">${sortUnits(occupied(h)).map(u=>{const n=S.messages.filter(m=>m.unit===u.id&&m.unread&&m.from==="tenant").length;return `<option value="${u.id}" ${u.id===cur?"selected":""}>${esc(tenantOf(u).name)} · ${esc(short(u))}${n?` (${n} neu)`:""}</option>`}).join("")}</optgroup>`).join("")}</select>
+    ${cur?chatHtml(cur,"landlord"):""}</section>`;
+};
+function chatHtml(unit,side){
+  const ms=S.messages.filter(m=>m.unit===unit).sort((a,b)=>a.at-b.at);const t=tenantOf(unitById(unit));
+  return `<div class="chat">${ms.map(m=>`<div class="bubble ${m.from===side?"mine":""}"><div>${esc(m.text)}</div><span>${m.from==="tenant"?esc(t?.name||"Mieter"):"Vermieter"} · ${esc(fmtT(m.at))}</span></div>`).join("")||'<p class="muted small">Noch keine Nachrichten.</p>'}</div>
+  <form class="chatform" id="f-chat" data-unit="${unit}" data-side="${side}"><input name="text" required placeholder="Nachricht schreiben" autocomplete="off"><button class="primary" type="submit">Senden</button></form>`;
+}
+const statusCls=s=>s==="erledigt"?"p-ok":s==="gemeldet"?"p-bad":"p-warn";
+V["v-dmg"]=()=>{
+  const oid=onlyFor("v-dmg");let list=[...S.damages].sort((a,b)=>(a.status==="erledigt")-(b.status==="erledigt")||b.at-a.at);const one=oid&&list.find(d=>d.id===oid);if(one)list=[one];
+  return `${one?backBar("Alle Schäden"):""}<h2>${one?"Schaden":"Schäden"}</h2>${list.map(d=>{const u=unitById(d.unit);const trade=AREA_TRADE[d.area]||"Sonstiges";const sugg=S.crafts.filter(c=>c.trade===trade);const cr=S.crafts.find(c=>c.id===d.craft);
+    return `<section class="box"><div class="row spread"><div><h3>${esc(d.title)}</h3><div class="small muted">${u?`${esc(u.name)} · ${esc(tenantOf(u)?.name||"")}`:"Gemeinschaftsfläche"} · ${esc(d.area)} · ${esc(fmtT(d.at))}</div></div><span class="pill ${d.urgency==="dringend"?"p-bad":"p-mute"}">${esc(d.urgency)}</span></div>
+      ${d.photo?`<button type="button" class="dphoto" data-photo="${d.id}"><img src="${esc(d.photo)}" alt="Foto vom Schaden"></button>`:""}
+      <p style="margin:0">${esc(d.desc)}</p>
+      ${d.fromTask?`<div class="linked"><span class="lbl">Entstanden aus Aufgabe</span><b>${esc(S.assign.find(x=>x.id===d.fromTask)?.title||"")}</b><span class="small muted">gemeldet von ${esc(d.fromWho||"")} am ${esc(fmtT(d.at))}</span><button type="button" class="mini" data-openrep="a:${d.fromTask}">Bericht zur Aufgabe öffnen</button></div>`:""}
+      <ol class="steps">${STATUSES.map(s=>{const hit=d.log.find(l=>l.s===s);return `<li class="${hit?"on":""}"><span></span><b>${esc(s)}</b><em>${hit?esc(fmtT(hit.at)):""}</em></li>`}).join("")}</ol>
+      <div class="fields"><label style="flex:1 1 200px">Status<select data-status="${d.id}">${STATUSES.map(s=>`<option ${s===d.status?"selected":""}>${s}</option>`).join("")}</select></label>
+      <label style="flex:2 1 260px">Zuständig (${esc(trade)})<select data-craft="${d.id}"><option value="">nicht zugewiesen</option><option value="janitor" ${d.craft==="janitor"?"selected":""}>Hausmeister: ${esc(S.janitor.name)}</option>${(sugg.length?sugg:S.crafts).map(c=>`<option value="${c.id}" ${c.id===d.craft?"selected":""}>${esc(c.company)}</option>`).join("")}</select></label></div>
+      ${d.craft==="janitor"?`<div class="callout">Beim Hausmeister: ${esc(S.janitor.name)}</div>`:""}${d.jreport?`<div class="result"><div class="small muted">Bericht vom Hausmeister · ${esc(fmtT(d.jreport.at))} · ${d.jreport.min} Min.</div><p style="margin:0">${esc(d.jreport.text)}</p></div>`:""}${cr?`<div class="callout">${esc(cr.company)} · <a href="tel:${esc(cr.phone.replace(/\s/g,""))}">${esc(cr.phone)}</a>${cr.emergency?` · Notdienst ${esc(cr.emergency)}`:""}</div>`:""}
+    </section>`}).join("")||'<section class="box"><p class="muted" style="margin:0">Keine Schäden gemeldet.</p></section>'}`;
+};
+V["v-clean"]=()=>{
+  const H=state.chh&&houses().includes(state.chh)?state.chh:houses()[0];const weeks=cleaningWeeks(8,H);const pend=S.cleaning.swaps.filter(s=>s.status==="offen");
+  return `<h2>Treppenhausreinigung</h2>
+  <div class="seg tabs">${houses().map(h=>`<button type="button" data-chh="${esc(h)}" aria-pressed="${h===H}">${esc(street())} ${esc(h)}</button>`).join("")}</div>
+  <section class="box"><div class="row spread"><h3>Plan</h3><span class="small muted">wechselt automatisch reihum, leere Wohnungen werden übersprungen</span></div>
+  <div class="ftbl"><table class="keep cleantbl"><thead><tr><th class="c-kw">KW</th><th class="c-wk">Woche</th>${S.cleaning.areas.map(a=>`<th>${esc(a)}</th>`).join("")}</tr></thead><tbody>
+  ${weeks.map((w,i)=>`<tr${i===0?' class="nowrow"':""}><td class="c-kw">${w.kw}</td><td class="c-wk">${esc(fmtD(w.wk).slice(0,6))}</td>${w.slots.map(s=>`<td><span class="who">${esc(short(unitById(s.unit)))}</span><span class="small muted">${esc(tenantOf(unitById(s.unit))?.name||"")}</span>${s.done?' <span class="pill p-ok">✓</span>':""}${S.cleaning.overrides[s.key]?' <span class="pill p-mute">getauscht</span>':""}</td>`).join("")}</tr>`).join("")}
+  </tbody></table></div></section>
+  ${pend.length?`<section class="box"><h3>Offene Tauschanfragen</h3>${pend.map(s=>`<p style="margin:0">${esc(unitById(s.from)?.name)} möchte KW ${weekNo(s.wk)} mit ${esc(unitById(s.to)?.name)} tauschen.</p>`).join("")}</section>`:""}
+  <section class="box"><h3>Einstellungen</h3>
+    <form class="add" id="f-clean" style="border:0;padding:0"><label style="flex:2 1 260px">Bereiche (durch Komma getrennt)<input name="areas" value="${esc(S.cleaning.areas.join(", "))}"></label><label style="flex:0 1 170px">Rhythmus<select name="rhythm"><option value="1" ${S.cleaning.rhythm===1?"selected":""}>wöchentlich</option><option value="2" ${S.cleaning.rhythm===2?"selected":""}>alle 2 Wochen</option></select></label><button class="primary" type="submit">Speichern</button></form>
+    <div class="row"><button type="button" data-print>Plan als PDF zum Aushängen</button></div></section>`;
+};
+V["v-waste"]=()=>wasteView(true);
+function wasteView(ll,W){W=W||S.waste;
+  const ds=wasteDates(6,W);
+  return `<h2>Müllabfuhr</h2>
+  <section class="box"><h3>Nächste Termine</h3><div class="list">${ds.map(d=>`<div class="item"><span class="bin" style="background:${d.type&&binColor(d.type,W)}"></span><div><div class="t">${esc(d.type)}</div><div class="d">${esc(fmtDay(d.date))}</div></div><span class="pill ${daysUntil(d.date)<=1?"p-warn":"p-mute"}">${daysUntil(d.date)===0?"heute":daysUntil(d.date)===1?"morgen":"in "+daysUntil(d.date)+" Tagen"}</span></div>`).join("")}</div>
+  <p class="small muted" style="margin:0">${W===S.waste?"Mieter bekommen":"Du bekommst"} am Vorabend eine Erinnerung zum Rausstellen.</p></section>
+  <section class="box"><h3>Wo stehen die Tonnen?</h3><div class="list">${W.bins.map(b=>`<div class="item"><span class="bin" style="background:${b.color}"></span><div><div class="t">${esc(b.type)} <span class="small muted">${esc(b.size)}</span></div><div class="d">${esc(b.loc)}</div></div><span></span></div>`).join("")}</div></section>
+  ${ll?wasteEditBox(W):""}`;
+}
+const PROVIDERS=[
+  {id:"abfallio",name:"AbfallPlus / abfall.io",hint:"Von vielen Landkreisen genutzt",fields:["key","city","street","no"]},
+  {id:"abfallnavi",name:"AbfallNavi (regioIT)",hint:"z. B. Aachen, Bergisch Gladbach",fields:["city","street","no"]},
+  {id:"mymuell",name:"MyMüll.de",hint:"Gemeinden mit MyMüll-App",fields:["city","street"]},
+  {id:"awido",name:"AWIDO",hint:"Landkreise mit AWIDO-Abfallkalender",fields:["key","city","street","no"]},
+  {id:"ics",name:"Kalender-Link (iCal/ICS)",hint:"Fast jede Gemeinde bietet einen Kalender-Download",fields:["url"]},
+  {id:"custom",name:"Eigene API",hint:"Für Entsorger mit eigener Schnittstelle",fields:["url","key"]}];
+const FIELD={key:["API-Schlüssel / Kunden-ID","z. B. von der Website des Entsorgers"],city:["Ort","z. B. Beispielstadt"],street:["Straße","z. B. Lindenstraße"],no:["Hausnummer","12"],url:["Adresse (URL)","https://…"]};
+function sourceBox(W){
+  const src=W.source;const prov=PROVIDERS.find(p=>p.id===(state.wprov||src?.provider||"abfallio"));
+  if(src&&!state.wedit) return `<section class="box"><div class="row spread"><h3>Abfuhrkalender</h3><span class="pill p-ok">${src.live?"echte Daten":"verbunden"}</span></div>${src.live?`<p class="small muted" style="margin:0">Termine für Im Gehaak, 99887 Georgenthal, abgerufen vom AWIDO-Server des Landkreises Gotha am ${esc(fmtT(src.last))}. ${W.dates.filter(d=>d.date>=today()).length} kommende Termine gespeichert.</p>`:""}
+    <div class="pairs"><span>Quelle</span><b>${esc(PROVIDERS.find(p=>p.id===src.provider)?.name)}</b>${src.city?`<span>Adresse</span><b>${esc([src.street,src.no].filter(Boolean).join(" "))}, ${esc(src.city)}</b>`:""}${src.url?`<span>Adresse (URL)</span><b class="mono">${esc(src.url)}</b>`:""}${src.key?`<span>API-Schlüssel</span><b class="mono">•••• ${esc(String(src.key).slice(-4))}</b>`:""}<span>Abgleich</span><b>täglich, zuletzt ${esc(fmtT(src.last))}</b></div>
+    <h3 style="font-size:1rem;margin-top:4px">Zuordnung der Abfallarten</h3>
+    <div class="ftbl"><table class="keep"><thead><tr><th>Name beim Entsorger</th><th>Tonne in Hauswerk</th></tr></thead><tbody>${Object.entries(src.map).map(([k,v])=>`<tr><td>${esc(k)}</td><td><select data-wmap="${esc(k)}">${W.bins.map(b=>`<option ${b.type===v?"selected":""}>${esc(b.type)}</option>`).join("")}<option ${v==="ignorieren"?"selected":""}>ignorieren</option></select></td></tr>`).join("")}</tbody></table></div>
+    <div class="row"><button type="button" id="w-sync">Jetzt abgleichen</button><button type="button" id="w-edit">Ändern</button><button type="button" class="ghost" id="w-off">Trennen</button></div></section>`;
+  return `<section class="box"><h3>Abfuhrkalender verbinden</h3><p class="small muted" style="margin:0">Hinterlege die Schnittstelle deines Entsorgers. Hauswerk holt die Termine dann jeden Tag automatisch, auch wenn sich etwas verschiebt (z. B. an Feiertagen).</p>
+    <div class="provgrid">${PROVIDERS.map(p=>`<button type="button" class="prov" data-wprov="${p.id}" aria-pressed="${p.id===prov.id}"><b>${esc(p.name)}</b><span>${esc(p.hint)}</span></button>`).join("")}</div>
+    <form class="add" id="f-wsrc" style="border:0;padding:0">${prov.fields.map(f=>`<label style="flex:${f==="url"?"1 1 100%":f==="no"?"0 1 110px":"1 1 200px"}">${FIELD[f][0]}<input name="${f}" ${f==="url"?'type="url"':""} required placeholder="${esc(FIELD[f][1])}" value="${esc(src&&src.provider===prov.id?src[f]||"":f==="city"?"Beispielstadt":f==="street"?(W===S.waste?"Lindenstraße":"Am Hang"):f==="no"?(W===S.waste?"12":"3"):"")}"></label>`).join("")}
+    <button class="primary" type="submit">Verbinden und testen</button>${src?'<button type="button" id="w-cancel">Abbrechen</button>':""}</form>
+    <p class="small muted" style="margin:0">Kein Zugang? Kalender als Foto oder ICS-Datei geht auch. <button type="button" class="doc mini">Foto</button> <button type="button" class="doc mini">ICS-Datei</button></p></section>`;
+}
+V["v-meter"]=()=>{
+  const all=[...S.units.flatMap(u=>u.meters.map(m=>({u,m}))),...S.houseMeters.map(m=>({u:null,m}))];
+  const sel=all.find(x=>x.m.id===state.meterId)||all[0];const y=new Date().getFullYear();
+  return `<h2>Zähler</h2>
+  <section class="box"><div class="row spread"><h3>Alle Zähler</h3><button type="button" id="req-read">Ablesung bei allen Mietern anfordern</button></div>
+  <div class="tbl"><table><thead><tr><th>Wohnung</th><th>Zähler</th><th>Nummer</th><th class="num">Letzter Stand</th><th>Datum</th><th class="num">Verbrauch ${y-1}</th><th></th></tr></thead><tbody>
+  ${all.map(({u,m})=>{const r=m.readings.at(-1)||{v:0,d:"",by:"noch kein Stand"};return `<tr><td><b>${esc(u?u.name:"Haus")}</b></td><td>${esc(m.type)}</td><td class="mono">${esc(m.no)}</td><td class="num">${num(r.v,1)} ${esc(m.unit)}</td><td>${fmtD(r.d)}<br><span class="small muted">${esc(r.by)}</span></td><td class="num">${num(yearTotal(m,y-1))} ${esc(m.unit)}</td><td><button type="button" data-msel="${m.id}">Grafik</button></td></tr>`}).join("")}
+  </tbody></table></div></section>
+  ${sel?`<section class="box" id="chartbox"><h3>${esc(sel.u?sel.u.name:"Haus")} · ${esc(sel.m.type)}</h3>${chart(sel.m)}</section>`:""}<section class="box"><h3>Gemeinschaftszähler</h3>${(()=>{state.unit=null;return meterForms(S.houseMeters);})()}<p class="small muted" style="margin:0">Zähler einzelner Wohnungen legst du in der Wohnung unter Zähler an.</p></section>`;
+};
+V["v-craft"]=()=>{
+  const byTrade=TRADES.map(t=>({t,list:S.crafts.filter(c=>c.trade===t)})).filter(g=>g.list.length);
+  return `<h2>Handwerker</h2>
+  ${byTrade.map(g=>`<section class="box"><h3>${esc(g.t)}</h3>${g.list.map(c=>`<div class="craft"><div><div class="t">${esc(c.company)}</div><div class="small muted">${esc(c.contact)}${c.note?" · "+esc(c.note):""}</div></div><div class="cphones"><span>Telefon <b class="mono">${esc(c.phone)}</b></span>${c.emergency?`<span>Notdienst <b class="mono">${esc(c.emergency)}</b></span>`:""}</div><button type="button" class="ghost" data-delc="${c.id}">Löschen</button></div>`).join("")}</section>`).join("")}
+  <section class="box"><h3>Handwerker hinzufügen</h3><form class="add" id="f-craft" style="border:0;padding:0">
+    <label style="flex:1 1 180px">Gewerk<select name="trade">${TRADES.map(t=>`<option>${t}</option>`).join("")}</select></label>
+    <label style="flex:2 1 220px">Firma<input name="company" required></label><label>Ansprechpartner<input name="contact"></label>
+    <label>Telefon<input name="phone" required></label><label>Notdienst<input name="emergency"></label><label style="flex:2 1 220px">Notiz<input name="note"></label>
+    <button class="primary" type="submit">Hinzufügen</button></form></section>
+  ${S.market.length?`<section class="box ad"><div class="row spread"><h3>Betriebe in deiner Nähe</h3><span class="pill p-mute">Anzeige</span></div>
+    ${S.market.map(m=>`<div class="craft"><div><div class="t">${esc(m.company)}</div><div class="small muted">${esc(m.trade)} · ${esc(m.area)} · ★ ${num(m.rating,1)} aus ${m.jobs} Aufträgen</div></div><span></span><button type="button" class="doc">Anfragen</button></div>`).join("")}
+    <p class="small muted" style="margin:0">Handwerksbetriebe können sich später kostenpflichtig eintragen. Bezahlte Einträge sind immer als Anzeige markiert.</p></section>`:""}`;
+};
+
+/* ---------- tenant management ---------- */
+function endTenancy(t,date){const u=unitById(t.unit);t.active=false;t.out=date;if(!u)return;const tc=(u.tenancies||[]).find(x=>x.tenant===t.id&&!x.to);if(tc){tc.to=date;tc.lease=u.lease?{cold:u.lease.cold,nk:u.lease.nk}:null;}
+  S.unitLog.unshift({id:uid(),unit:u.id,date,kind:"Übergabe",title:`Auszug ${t.name}`,text:"Zugang beendet. Daten der Wohnung bleiben in der Lebensakte.",by:"Vermieter"});if(u.tenant===t.id){u.tenant=null;u.lease=null;}}
+function deleteTenant(t){const u=unitById(t.unit);const old=t.name;const anon="Ehemalige Mietpartei (gelöscht)";
+  if(t.active) endTenancy(t,today());
+  if(u){(u.tenancies||[]).forEach(x=>{if(x.tenant===t.id){x.name=anon;x.tenant=null;x.deleted=true;}});
+    S.unitLog.forEach(e=>{if(e.unit===u.id&&e.title.includes(old))e.title=e.title.replace(old,"Mietpartei");if(e.unit===u.id&&e.by===old)e.by="Mietpartei";});
+    const tc=(u.tenancies||[]).find(x=>x.deleted&&x.name===anon);S.messages=S.messages.filter(m=>!(m.unit===u.id&&(!tc||(iso(new Date(m.at))>=tc.from&&(!tc.to||iso(new Date(m.at))<=tc.to)))));
+    u.docs=u.docs.filter(d=>!(d.scope==="tenancy"&&tc&&d.d>=addDays(tc.from,-60)&&(!tc.to||d.d<=tc.to)));
+    S.damages.forEach(d=>{if(d.fromWho===old)d.fromWho="Mietpartei";});}
+  S.tenants=S.tenants.filter(x=>x.id!==t.id);
+  (S.assign||[]).forEach(a=>{if(a.unit===t.unit&&a.status==="offen"&&!u?.tenant){a.status="zurückgezogen";}});S.assign=(S.assign||[]).filter(a=>a.status!=="zurückgezogen");}
+V["t-ppview"]=()=>V["v-ppview"]();
+V["v-tenants"]=()=>{
+  const oid=onlyFor("v-tenants");
+  if(oid==="__new"){const free=sortUnits(S.units.filter(u=>!u.tenant));
+    return `${backBar("Alle Mieter")}<h2>Neuen Mieter anlegen</h2>
+    <section class="box">${free.length?`<form class="add" id="f-newt" style="border:0;padding:0">
+      <label style="flex:1 1 100%">Wohnung (erst Hausnummer, dann Lage)<select name="unit" required>${houses().map(h=>{const f=free.filter(u=>u.hnr===h);return f.length?`<optgroup label="${esc(street())} ${esc(h)}">${f.map(u=>`<option value="${u.id}" ${state.newfor===u.id?"selected":""}>Nr. ${esc(h)} · ${esc(short(u))} · ${u.size} m²</option>`).join("")}</optgroup>`:""}).join("")}</select></label>
+      <label style="flex:2 1 240px">Name<input name="name" required placeholder="z. B. Familie Neumann"></label>
+      <label style="flex:2 1 240px">E-Mail (für die Einladung)<input name="email" type="email" required placeholder="name@beispiel.de"></label>
+      <label style="flex:1 1 180px">Telefon (optional)<input name="phone" type="tel"></label>
+      <label style="flex:1 1 170px">Einzug am<input name="from" type="date" required value="${today()}"></label>
+      <label style="flex:1 1 140px">Kaltmiete €<input name="cold" type="number" step="0.01" min="0" required></label>
+      <label style="flex:1 1 140px">Nebenkosten €<input name="nk" type="number" step="0.01" min="0" required></label>
+      <label style="flex:1 1 140px">Kaution €<input name="deposit" type="number" step="0.01" min="0"></label>
+      <label style="flex:1 1 170px">Kündigungsfrist<select name="notice"><option>3 Monate</option><option>1 Monat</option><option>6 Monate</option></select></label>
+      <button class="primary" type="submit">Anlegen und einladen</button></form>
+      <p class="small muted" style="margin:0">Der Mieter bekommt per E-Mail einen Zugangscode. Er sieht nur seine Wohnung und Aushänge seines Hauses.</p>`
+      :'<p style="margin:0">Alle Wohnungen sind vermietet. Trage zuerst bei einem Mieter den Auszug ein, dann wird die Wohnung frei.</p>'}</section>`;}
+  if(oid){const t=S.tenants.find(x=>x.id===oid);if(t){const u=unitById(t.unit);const tc=u&&(u.tenancies||[]).find(x=>x.tenant===t.id);const st=state.tdel===t.id?"del":state.tout===t.id?"out":"";
+    return `${backBar("Alle Mieter")}<div><div class="eyebrow">${t.active?"Aktueller Mieter":"Ehemaliger Mieter"} · ${esc(street())} ${esc(u?.hnr||"")} · ${esc(short(u))}</div><h2>${esc(t.name)}</h2></div>
+    ${inviteBox(t)}<section class="box"><h3>Daten</h3><form class="add" id="f-editt" data-id="${t.id}" style="border:0;padding:0">
+      <label style="flex:2 1 240px">Name<input name="name" required value="${esc(t.name)}"></label>
+      <label style="flex:2 1 240px">E-Mail<input name="email" type="email" value="${esc(t.email||"")}"></label>
+      <label style="flex:1 1 180px">Telefon<input name="phone" type="tel" value="${esc(t.phone||"")}"></label>
+      <button type="submit">Speichern</button></form>
+      <div class="pairs"><span>Wohnung</span><b>${esc(street())} ${esc(u?.hnr||"")} · ${esc(short(u))}</b><span>Mietzeit</span><b>${tc?fmtD(tc.from)+" bis "+(tc.to?fmtD(tc.to):"heute"):"–"}</b>${t.active?`<span>Zugangscode</span><b class="mono">${esc(t.code)}</b><span>Miete</span><b>${u?.lease?eur(u.lease.cold)+" kalt + "+eur(u.lease.nk)+" NK":"–"}</b>`:""}</div>
+      <div class="row">${t.active?`<button type="button" class="primary" data-ppstart="${u?.id}|Einzug">Übergabeprotokoll</button><button type="button" data-resend="${t.id}">Einladung erneut senden</button><button type="button" data-as="${t.id}">Als Mieter ansehen</button>`:""}<button type="button" data-unit-open="${u?.id||""}">Wohnungsakte öffnen</button></div></section>
+    ${t.active?`<section class="box"><h3>Auszug</h3>${st==="out"?`<form class="add" id="f-out" data-id="${t.id}" style="border:0;padding:0"><label style="flex:0 1 200px">Auszug am<input name="date" type="date" required value="${today()}"></label><button class="primary" type="submit">Auszug eintragen</button><button type="button" data-tcancel>Abbrechen</button></form><p class="small muted" style="margin:0">Der Zugang endet, die Wohnung wird frei. Alles bleibt in der Lebensakte der Wohnung. Tipp: Vorher das <button type="button" class="mini" data-ppstart="${u?.id}|Auszug">Übergabeprotokoll Auszug</button> machen.</p>`
+      :`<div class="row"><button type="button" data-tout="${t.id}">Auszug eintragen</button><span class="small muted">Beendet den Zugang, Daten bleiben erhalten.</span></div>`}</section>`:""}
+    <section class="box dangerbox"><h3>Mieter löschen</h3>${st==="del"?`<p style="margin:0"><b>${esc(t.name)} wirklich löschen?</b></p><ul class="small" style="margin:0;padding-left:1.2em"><li>Gelöscht werden: Name, Kontaktdaten, Zugang, Nachrichten und persönliche Dokumente dieser Mietzeit.</li><li>Erhalten bleiben in der Lebensakte, ohne Namen: Reparaturen, Schäden, Prüfungen und Zählerstände.</li>${t.active?"<li>Die Wohnung wird dadurch frei.</li>":""}</ul><div class="row"><button type="button" class="danger" data-tdelok="${t.id}">Endgültig löschen</button><button type="button" data-tcancel>Abbrechen</button></div>`
+      :`<div class="row"><button type="button" class="ghost" data-tdel="${t.id}">Mieter löschen</button><span class="small muted">Für falsch angelegte Mieter oder wenn die Aufbewahrungsfrist nach dem Auszug abgelaufen ist.</span></div>`}</section>`;}}
+  const act=S.tenants.filter(t=>t.active);const past=S.tenants.filter(t=>!t.active);
+  const floorOrd=u=>({"Erdgeschoss":0,"Obergeschoss":1,"Dachgeschoss":2}[u.floor]??3);
+  const hints=u=>{const d=S.damages.filter(x=>x.unit===u.id&&x.status!=="erledigt").length;const a=(S.assign||[]).filter(x=>x.unit===u.id&&x.status==="offen");const over=a.filter(x=>daysUntil(x.due)<0).length;const m=S.messages.filter(x=>x.unit===u.id&&x.unread&&x.from==="tenant").length;
+    return [d?`<span class="hint bad">${d} Schaden</span>`:"",over?`<span class="hint bad">${over} überfällig</span>`:a.length?`<span class="hint">${a.length} Aufgabe${a.length>1?"n":""}</span>`:"",m?`<span class="hint warn">${m} Nachricht</span>`:""].join("")||'<span class="hint ok">alles ok</span>';};
+  const tr=u=>{const t=tenantOf(u);if(!t)return `<div class="trow free" data-q="frei ${esc(u.name.toLowerCase())}"><span class="tlage"><b>${esc(short(u))}</b><span>${u.size} m² · ${u.rooms} Zi.</span></span><span class="tname muted">frei</span><span class="tmiete"></span><button type="button" class="mini" data-newfor="${u.id}">+ Mieter anlegen</button></div>`;
+    const tc=(u.tenancies||[]).find(x=>x.tenant===t.id);
+    return `<button type="button" class="trow" data-open="v-tenants|${t.id}" data-q="${esc((t.name+" "+u.name).toLowerCase())}"><span class="tlage"><b>${esc(short(u))}</b><span>${u.size} m² · ${u.rooms} Zi.</span></span><span class="tname"><b>${esc(t.name)}</b><span>seit ${tc?esc(fmtD(tc.from).slice(3)):"–"}</span></span><span class="tmiete">${u.lease?`<b>${eur(u.lease.cold)}</b><span>kalt</span>`:""}</span><span class="thint">${hints(u)}</span><span class="go">›</span></button>`;};
+  const houseSec=h=>{const us=S.units.filter(u=>u.hnr===h).sort((a,b)=>floorOrd(a)-floorOrd(b)||a.name.localeCompare(b.name,"de"));const occ=us.filter(u=>u.tenant).length;const rent=us.reduce((s,u)=>s+(u.tenant&&u.lease?u.lease.cold:0),0);
+    return `<section class="hsec" data-hsec="${esc(h)}"><div class="hhead"><div class="hstreet">${esc(street())} <b>${esc(h)}</b></div><div class="hmeta"><span><b>${occ}</b> von ${us.length} vermietet</span>${us.length-occ?`<span class="warnc"><b>${us.length-occ}</b> frei</span>`:""}<span><b>${eur(rent)}</b> kalt/Monat</span></div></div>
+      <div class="ttable"><div class="thead"><span>Lage</span><span>Mieter</span><span>Miete</span><span>Hinweise</span><span></span></div>${us.map(tr).join("")}</div></section>`;};
+  return `<div class="row spread"><h2>Mieter</h2><button type="button" class="primary" data-open="v-tenants|__new">+ Neuen Mieter anlegen</button></div>
+  <div class="kpis k3"><div class="kpi"><span class="l">Aktive Mieter</span><span class="v">${act.length}</span></div><div class="kpi"><span class="l">Freie Wohnungen</span><span class="v ${S.units.some(u=>!u.tenant)?"warn":"ok"}">${S.units.filter(u=>!u.tenant).length}</span></div><div class="kpi"><span class="l">Ehemalige</span><span class="v">${past.length}</span></div></div>
+  <input id="tq" type="search" placeholder="Mieter oder Wohnung suchen" value="${esc(state.tq||"")}" autocomplete="off" class="bigsearch">
+  ${houses().map(houseSec).join("")}
+  ${past.length?`<section class="box"><h3>Ehemalige Mieter</h3><div class="slist">${past.map(t=>{const u=unitById(t.unit);return `<button type="button" class="srow" data-open="v-tenants|${t.id}"><span class="dot p-mute"></span><span class="sm"><b>${esc(t.name)}</b><span>${esc(street())} ${esc(u?.hnr||"")} · ${esc(short(u))} · ausgezogen ${fmtD(t.out||"")}</span></span><span class="pill p-mute">ehemalig</span><span class="go">›</span></button>`}).join("")}</div><p class="small muted" style="margin:0">Nach Ende der Aufbewahrungsfristen (z. B. Nebenkostenabrechnung, Kaution) solltest du ehemalige Mieter löschen.</p></section>`:""}`;
+};
+
+/* ---------- sign-in (Anmeldung) ---------- */
+const ROLE_LABEL={owner:"Eigenheimbesitzer",landlord:"Vermieter / Hausverwaltung",tenant:"Mieter",janitor:"Hausmeister"};
+const ROLE_CARDS=[["owner","Eigenheimbesitzer","Ich verwalte mein eigenes Haus: Pläne, Technik, Wartung, Verträge.","home"],["landlord","Vermieter / Hausverwaltung","Ich vermiete Wohnungen oder verwalte Häuser für andere.","units"],["tenant","Mieter","Ich wohne zur Miete und habe einen Einladungscode von meinem Vermieter.","flat"]];
+const initials=n=>String(n||"?").replace(/^(Familie|Herr und Frau|Herr|Frau)\s+/,"").split(/\s+/).map(w=>w[0]).join("").slice(0,2).toUpperCase();
+function authHtml(){
+  const a=state.auth||(state.auth={role:null,mode:"login",err:"",busy:false});
+  const logo=`<div class="alogo"><span class="logo big" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span><b>Hauswerk</b></div>`;
+  const err=a.err?`<div class="callout warnc" role="alert">${esc(a.err)}</div>`:"";
+  const legal=`<p class="small muted" style="margin:0;text-align:center"><a href="impressum.html">Impressum</a> · <a href="datenschutz.html">Datenschutz</a> · <a href="agb.html">AGB</a></p>`;
+  const demo=`<details class="demo" ${BE.configured?"":"open"}><summary>Demo ohne Anmeldung ausprobieren</summary><div class="row">${[["owner","Eigenheim"],["landlord","Vermieter"],["janitor","Hausmeister"],["t1","Mieter: Familie Schmidt"],["t3","Mieter: Frau Weber"]].map(([k,l])=>`<button type="button" class="mini" data-ademo="${k}">${esc(l)}</button>`).join("")}</div><p class="small muted" style="margin:8px 0 0">Beispieldaten, die nur in diesem Browser bleiben.</p></details>`;
+  if(a.mode==="newpw") return `<div class="acard">${logo}<h1>Neues Passwort</h1>${err}<form id="f-anewpw" class="aform"><label>Neues Passwort<input name="pw" type="password" required minlength="8" autocomplete="new-password" placeholder="mindestens 8 Zeichen"></label><button class="primary big" type="submit">Speichern</button></form></div>`;
+  if(a.mode==="confirm") return `<div class="acard">${logo}<h1>Fast geschafft</h1><p style="margin:0">Wir haben dir eine E-Mail an <b>${esc(a.email||"")}</b> geschickt. Klick auf den Link darin, dann geht es hier weiter.</p><p class="small muted" style="margin:0">Keine E-Mail da? Schau im Spam-Ordner nach.</p><button type="button" class="linkbtn" data-aback>‹ Zurück zur Anmeldung</button></div>`;
+  if(!BE.configured&&!a.role) return `<div class="acard">${logo}<h1>Willkommen</h1><p class="muted" style="margin:0">Diese Version läuft ohne Server. Du kannst Hauswerk als Demo ausprobieren.</p>${demo}${legal}</div>`;
+  if(!a.role) return `<div class="acard">${logo}<h1>Willkommen</h1><p class="muted" style="margin:0">Wie nutzt du Hauswerk?</p>
+    <div class="arole">${ROLE_CARDS.map(([k,t,d,i])=>`<button type="button" class="rolecard" data-arole="${k}"><span class="ric">${icon(i)}</span><span class="rtx"><b>${t}</b><span>${d}</span></span><span class="go">›</span></button>`).join("")}</div>
+    <button type="button" class="linkbtn" data-arole="janitor">Hausmeister? Hier mit Code anmelden</button>${demo}${legal}</div>`;
+  const back=`<button type="button" class="back" data-aback>‹ Andere Rolle wählen</button>`;
+  const dis=a.busy?"disabled":"";
+  const social=`<div class="social"><button type="button" class="sbtn" data-asocial="google" ${dis}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.6c-.2 1.3-1 2.4-2.1 3.1v2.6h3.4c2-1.8 3.1-4.5 3.1-7.5z"/><path fill="#34A853" d="M12 22c2.8 0 5.2-.9 6.9-2.5l-3.4-2.6c-.9.6-2.1 1-3.5 1-2.7 0-5-1.8-5.8-4.3H2.7v2.7C4.4 19.7 7.9 22 12 22z"/><path fill="#FBBC05" d="M6.2 13.6c-.2-.6-.3-1.2-.3-1.8s.1-1.2.3-1.8V7.3H2.7C2 8.7 1.6 10.3 1.6 12s.4 3.3 1.1 4.7l3.5-3.1z"/><path fill="#EA4335" d="M12 5.8c1.5 0 2.9.5 4 1.6l3-3C17.2 2.7 14.8 1.6 12 1.6 7.9 1.6 4.4 4 2.7 7.3l3.5 2.7C7 7.6 9.3 5.8 12 5.8z"/></svg>Mit Google fortfahren</button>${HW_APPLE?`<button type="button" class="sbtn" data-asocial="apple" ${dis}>Mit Apple fortfahren</button>`:""}</div><div class="or"><span>oder mit E-Mail</span></div>`;
+  if(a.role==="tenant"||a.role==="janitor"){const ten=a.role==="tenant";
+    return `<div class="acard">${back}${logo}<h1>${ten?"Als Mieter anmelden":"Als Hausmeister anmelden"}</h1>
+      <p class="muted" style="margin:0">${ten?"Den Einladungscode bekommst du von deinem Vermieter oder deiner Hausverwaltung.":"Den Code bekommst du von der Hausverwaltung, die dich beauftragt hat."}</p>${err}
+      <form id="f-acode" class="aform"><label>Einladungscode<input name="code" required autocomplete="one-time-code" value="${esc(a.code||new URLSearchParams(location.search).get("code")||"")}" placeholder="${ten?"z. B. HW-4K7Q-9P2M":"z. B. HM-B3CK7"}" style="text-transform:uppercase;font-family:var(--mono);letter-spacing:.08em"></label>
+        <label>Dein Name<input name="name" required autocomplete="name" placeholder="${ten?"z. B. Familie Neumann":"z. B. Thomas Becker"}"></label>
+        <label>E-Mail<input name="email" type="email" required autocomplete="email" placeholder="name@beispiel.de"></label>
+        <label>Passwort (beim ersten Mal festlegen)<input name="pw" type="password" required minlength="8" autocomplete="new-password" placeholder="mindestens 8 Zeichen"></label>
+        <label class="chk"><input type="checkbox" name="ok" required> Ich akzeptiere die <a href="agb.html" target="_blank">Nutzungsbedingungen</a> und die <a href="datenschutz.html" target="_blank">Datenschutzerklärung</a>.</label>
+        <button class="primary big" type="submit" ${dis}>${a.busy?"Einen Moment…":"Anmelden"}</button></form>
+      <p class="small muted" style="margin:0">${ten?"Kein Code? Bitte deinen Vermieter, dich in Hauswerk einzuladen. Mieter können sich nicht selbst registrieren, damit niemand fremde Wohnungen sieht.":""}</p>${legal}</div>`;}
+  const reg=a.mode==="register";const ll=a.role==="landlord";
+  return `<div class="acard">${back}${logo}<h1>${reg?"Konto erstellen":"Anmelden"}</h1><p class="muted" style="margin:0">als <b>${esc(ROLE_LABEL[a.role])}</b></p>${err}${social}
+    <form id="f-alogin" class="aform">${reg?`<label>${ll?"Name oder Firma":"Dein Name"}<input name="name" required autocomplete="${ll?"organization":"name"}" placeholder="${ll?"z. B. Hausverwaltung Müller":"z. B. Jan Muster"}"></label>`:""}
+      <label>E-Mail<input name="email" type="email" required autocomplete="email" placeholder="name@beispiel.de" value="${esc(a.email||"")}"></label>
+      <label>Passwort<input name="pw" type="password" required minlength="8" autocomplete="${reg?"new-password":"current-password"}" placeholder="${reg?"mindestens 8 Zeichen":""}"></label>
+      ${reg?`<label class="chk"><input type="checkbox" name="ok" required> Ich akzeptiere die <a href="agb.html" target="_blank">Nutzungsbedingungen</a> und die <a href="datenschutz.html" target="_blank">Datenschutzerklärung</a>.</label>`:`<button type="button" class="linkbtn" style="align-self:flex-end" data-aforgot>Passwort vergessen?</button>`}
+      <button class="primary big" type="submit" ${dis}>${a.busy?"Einen Moment…":reg?"Konto erstellen":"Anmelden"}</button></form>
+    <p style="margin:0;text-align:center">${reg?"Schon ein Konto?":"Noch kein Konto?"} <button type="button" class="linkbtn" data-amode="${reg?"login":"register"}">${reg?"Anmelden":"Jetzt registrieren"}</button></p>${legal}</div>`;
+}
+const HW_APPLE=import.meta.env.VITE_APPLE_LOGIN==="1";
+function signIn(role,name,email,tenantId){S.session={role,name,email,tenantId:tenantId||null,at:Date.now()};S.role=role;if(tenantId)S.tenantView=tenantId;state.auth=null;state.unit=null;state.only=null;save();location.hash="";render();scrollTo(0,0);}
+const authErr=e=>{const m=String(e?.message||e||"");if(/Invalid login/i.test(m))return "E-Mail oder Passwort stimmt nicht.";if(/Email not confirmed/i.test(m))return "Bitte bestätige zuerst deine E-Mail-Adresse (Link in der E-Mail).";if(/already registered/i.test(m))return "Für diese E-Mail gibt es schon ein Konto. Bitte melde dich an.";if(/rate limit/i.test(m))return "Zu viele Versuche. Bitte warte kurz.";if(/Password/i.test(m)&&/6|8|short/i.test(m))return "Das Passwort ist zu kurz.";return m||"Das hat nicht geklappt.";};
+async function busy(fn){state.auth.busy=true;state.auth.err="";render();try{await fn();}catch(e){console.error(e);if(state.auth){state.auth.err=authErr(e);}}finally{if(state.auth)state.auth.busy=false;render();}}
+function wireAuth(){
+  on("[data-arole]","click",(e,b)=>{state.auth={role:b.dataset.arole,mode:"login",err:""};localStorage.setItem("hw.intent",b.dataset.arole);render();});
+  on("[data-aback]","click",()=>{state.auth={role:null,mode:"login",err:""};render();});
+  on("[data-amode]","click",(e,b)=>{state.auth.mode=b.dataset.amode;state.auth.err="";render();});
+  on("[data-aforgot]","click",()=>{const em=document.querySelector("#f-alogin [name=email]").value.trim();if(!em){state.auth.err="Trag zuerst deine E-Mail-Adresse ein.";render();return;}
+    busy(async()=>{await BE.resetPassword(em);toast("Wir haben dir einen Link zum Zurücksetzen geschickt.");});});
+  on("[data-asocial]","click",(e,b)=>busy(()=>BE.oauth(b.dataset.asocial)));
+  on("[data-ademo]","click",(e,b)=>{const k=b.dataset.ademo;BE.startDemo();S=demo();S.demo=true;if(k.startsWith("t")){const t=tenantById(k);signIn("tenant",t.name,t.email,t.id);}else signIn(k,k==="owner"?"Jan (Demo)":k==="landlord"?"Hausverwaltung (Demo)":S.janitor.name,"demo@example.de");});
+  on("#f-anewpw","submit",(e,f)=>{e.preventDefault();const d=fd(f);busy(async()=>{await BE.setNewPassword(d.pw);history.replaceState(null,"",location.pathname);state.auth=null;toast("Passwort geändert.");await enter();});});
+  on("#f-alogin","submit",(e,f)=>{e.preventDefault();const d=fd(f);const reg=state.auth.mode==="register";
+    busy(async()=>{if(reg){const r=await BE.signUp(d.email.trim(),d.pw,d.name.trim());if(r.confirm){state.auth={role:state.auth.role,mode:"confirm",email:d.email,err:""};return;}}else await BE.signIn(d.email.trim(),d.pw);
+      state.auth=null;await enter();});});
+  on("#f-acode","submit",(e,f)=>{e.preventDefault();const d=fd(f);const code=d.code.trim().toUpperCase();
+    busy(async()=>{localStorage.setItem("hw.code",code);localStorage.setItem("hw.codename",d.name.trim());
+      try{await BE.signIn(d.email.trim(),d.pw);}catch(err){if(!/Invalid login/i.test(err.message))throw err;const r=await BE.signUp(d.email.trim(),d.pw,d.name.trim());if(r.confirm){state.auth={role:state.auth.role,mode:"confirm",email:d.email,err:""};return;}}
+      state.auth=null;await enter();});});
+}
+function accountHtml(){const s=S.session;const prev=S.role!==s.role||(s.role==="tenant"&&S.tenantView!==s.tenantId);
+  return `<div class="acct"><span class="avatar">${esc(initials(s.name))}</span><span class="ainfo"><b>${esc(s.name)}</b><span>${esc(ROLE_LABEL[s.role])}</span></span></div>
+  ${prev?`<div class="prevnote">Vorschau als ${esc(S.role==="tenant"?me()?.name:ROLE_LABEL[S.role])}<button type="button" class="mini" data-endprev>Zurück</button></div>`:""}
+  <button type="button" class="ghost" data-logout style="color:var(--muted);justify-content:flex-start">Abmelden</button>`;}
+
+/* ---------- handover protocol (Übergabeprotokoll) ---------- */
+const PP_ITEMS=["Wände und Decke","Boden","Fenster","Türen","Heizkörper","Steckdosen und Schalter"];
+const PP_EXTRA={"Bad":["Waschbecken, WC, Dusche/Wanne","Armaturen","Fliesen und Fugen"],"Küche":["Spüle und Armatur","Einbauküche und Geräte"]};
+const PP_ROOMS=["Flur","Wohnzimmer","Küche","Bad","Schlafzimmer","Kinderzimmer","Balkon","Kellerabteil"];
+const PP_KEYS=["Haustür","Wohnungstür","Briefkasten","Keller","Fahrradraum"];
+function ppNew(u,kind){
+  const t=tenantOf(u);
+  const rooms=PP_ROOMS.filter(r=>r!=="Kinderzimmer"||u.rooms>=3).map(r=>({name:r,items:Object.fromEntries([...PP_ITEMS,...(PP_EXTRA[r]||[])].filter(x=>!(r==="Balkon"&&["Heizkörper","Türen"].includes(x))&&!(r==="Kellerabteil"&&["Heizkörper","Fenster","Steckdosen und Schalter"].includes(x))).map(x=>[x,{st:"",note:""}])),photos:[],note:""}));
+  return {id:uid(),unit:u.id,kind:kind||(t?"Auszug":"Einzug"),date:today(),tenantName:t?t.name:"",present:"",
+    meters:u.meters.map(m=>({id:m.id,type:m.type,no:m.no,unit:m.unit,value:"",photo:""})),
+    keys:PP_KEYS.map(k=>({type:k,count:k==="Wohnungstür"||k==="Haustür"?2:1})),rooms,inventory:"",agreements:"",makeDamages:true,sign:{ll:"",tn:""},step:1,created:Date.now()};
+}
+const ppDefects=pp=>pp.rooms.flatMap(r=>Object.entries(r.items).filter(([k,v])=>v.st==="mangel").map(([k,v])=>({room:r.name,item:k,note:v.note})));
+const ppStepNames=["Allgemein","Zähler","Schlüssel","Räume","Abschluss"];
+V["v-pp"]=()=>{
+  const pp=S.ppDraft;if(!pp)return `<p>Kein Protokoll in Arbeit.</p>`;
+  const u=unitById(pp.unit);const st=pp.step;const defects=ppDefects(pp);
+  const stepper=`<ol class="stepper">${ppStepNames.map((n,i)=>`<li class="${i+1===st?"cur":i+1<st?"done":""}"><button type="button" data-ppstep="${i+1}"><span>${i+1<st?"✓":i+1}</span>${n}</button></li>`).join("")}</ol>`;
+  let body="";
+  if(st===1) body=`<section class="box"><h3>Allgemein</h3><div class="fields">
+    <label style="flex:1 1 200px">Art der Übergabe<select data-pp="kind"><option ${pp.kind==="Einzug"?"selected":""}>Einzug</option><option ${pp.kind==="Auszug"?"selected":""}>Auszug</option></select></label>
+    <label style="flex:1 1 170px">Datum<input type="date" data-pp="date" value="${pp.date}"></label>
+    <label style="flex:2 1 240px">Mieter<input data-pp="tenantName" value="${esc(pp.tenantName)}" placeholder="Name des Mieters"></label>
+    <label style="flex:1 1 100%">Anwesend (außer Vermieter und Mieter)<input data-pp="present" value="${esc(pp.present)}" placeholder="z. B. Hausmeister Herr Becker als Zeuge"></label></div>
+    <div class="pairs"><span>Wohnung</span><b>${esc(street())} ${esc(u.hnr)} · ${esc(short(u))}, ${u.size} m², ${u.rooms} Zimmer</b><span>Vermieter</span><b>Hausverwaltung (du)</b></div></section>`;
+  if(st===2) body=`<section class="box"><h3>Zählerstände</h3><p class="small muted" style="margin:0">Stand eintragen und am besten den Zähler fotografieren. Die Stände gehen auch in die Zählerliste der Wohnung.</p>
+    ${pp.meters.map((m,i)=>`<div class="ppm"><div><b>${esc(m.type)}</b><div class="small muted mono">${esc(m.no)}</div></div>
+      <label class="small muted" style="display:flex;flex-direction:column;gap:4px">Stand (${esc(m.unit)})<input type="number" step="0.1" data-ppm="${i}" value="${esc(m.value)}" placeholder="z. B. ${num(u.meters[i]?.readings.at(-1)?.v||0,1)}"></label>
+      <div class="ppphoto">${m.photo?`<img src="${esc(m.photo)}" alt="Zählerfoto">`:""}<label class="btn">${m.photo?"Neues Foto":"Foto"}<input type="file" accept="image/*" data-ppmphoto="${i}" hidden></label></div></div>`).join("")}</section>`;
+  if(st===3) body=`<section class="box"><h3>Schlüssel</h3><div class="keys">${pp.keys.map((k,i)=>`<div class="keyrow"><span>${esc(k.type)}</span><div class="stepperbtn"><button type="button" data-ppkey="${i}|-1" aria-label="weniger">−</button><b>${k.count}</b><button type="button" data-ppkey="${i}|1" aria-label="mehr">+</button></div></div>`).join("")}</div>
+    <div class="row"><input id="ppkeynew" placeholder="Weiterer Schlüssel, z. B. Garage" style="flex:1 1 200px"><button type="button" id="ppkeyadd">Hinzufügen</button></div>
+    <p class="small muted" style="margin:0">Insgesamt ${pp.keys.reduce((s,k)=>s+k.count,0)} Schlüssel ${pp.kind==="Einzug"?"übergeben":"zurückgegeben"}.</p></section>`;
+  if(st===4) body=pp.rooms.map((r,ri)=>`<section class="box"><div class="row spread"><h3>${esc(r.name)}</h3><span class="small muted">${Object.values(r.items).filter(v=>v.st).length}/${Object.keys(r.items).length} geprüft${Object.values(r.items).some(v=>v.st==="mangel")?' · <b style="color:var(--bad)">Mangel</b>':""}</span></div>
+    <div class="row"><button type="button" class="mini" data-ppallok="${ri}">Alles in Ordnung</button><button type="button" class="mini ghost" data-pprm="${ri}" style="color:var(--muted)">Raum entfernen</button></div>
+    ${Object.entries(r.items).map(([k,v])=>`<div class="chkrow"><span>${esc(k)}</span><div class="seg"><button type="button" data-ppi="${ri}|${esc(k)}|ok" aria-pressed="${v.st==="ok"}">In Ordnung</button><button type="button" data-ppi="${ri}|${esc(k)}|mangel" aria-pressed="${v.st==="mangel"}">Mangel</button></div>
+      ${v.st==="mangel"?`<input class="ppnote" data-ppn="${ri}|${esc(k)}" value="${esc(v.note)}" placeholder="Was genau? z. B. Kratzer 20 cm neben Tür">`:""}</div>`).join("")}
+    <label class="small muted" style="display:flex;flex-direction:column;gap:4px">Bemerkung zum Raum<input data-pprnote="${ri}" value="${esc(r.note)}" placeholder="optional"></label>
+    <div class="ppgallery">${r.photos.map((ph,pi)=>`<div class="ppthumb"><img src="${esc(ph)}" alt="Foto ${esc(r.name)}"><button type="button" data-ppdelph="${ri}|${pi}" aria-label="Foto entfernen">✕</button></div>`).join("")}<label class="ppadd">+ Fotos<input type="file" accept="image/*" multiple data-ppphotos="${ri}" hidden></label></div></section>`).join("")+
+    `<section class="box"><div class="row"><input id="pproomnew" placeholder="Weiterer Raum, z. B. Gäste-WC" style="flex:1 1 200px"><button type="button" id="pproomadd">Raum hinzufügen</button></div></section>`;
+  if(st===5) body=`<section class="box"><h3>Festgestellte Mängel (${defects.length})</h3>${defects.length?`<ul class="checks big">${defects.map(d=>`<li class="bad"><span>✕</span>${esc(d.room)}: ${esc(d.item)}${d.note?" – "+esc(d.note):""}</li>`).join("")}</ul>
+      <label class="chk"><input type="checkbox" id="ppmkdmg" ${pp.makeDamages?"checked":""}> Mängel als Schaden-Meldungen anlegen</label>`:'<p class="muted" style="margin:0">Keine Mängel. Die Wohnung ist in ordnungsgemäßem Zustand.</p>'}
+    <label class="small muted" style="display:flex;flex-direction:column;gap:4px">Vereinbarungen (z. B. wer behebt was bis wann, Kaution)<textarea data-pp="agreements" rows="3" placeholder="z. B. Mieter lässt Bohrlöcher im Wohnzimmer bis 15.12. fachgerecht verschließen.">${esc(pp.agreements)}</textarea></label>
+    <label class="small muted" style="display:flex;flex-direction:column;gap:4px">Mitübergebenes Inventar<input data-pp="inventory" value="${esc(pp.inventory)}" placeholder="z. B. Einbauküche mit 4 Geräten, 4 Rauchmelder"></label></section>
+    <section class="box"><h3>Unterschriften</h3><p class="small muted" style="margin:0">Mit dem Finger oder der Maus im Feld unterschreiben.</p>
+    <div class="signs">${[["ll","Vermieter / Hausverwaltung"],["tn","Mieter: "+(pp.tenantName||"")]].map(([k,l])=>`<div class="sign"><span class="small">${esc(l)}</span><canvas data-sign="${k}" width="600" height="200" aria-label="Unterschrift ${esc(l)}"></canvas><div class="row spread"><span class="small muted">${pp.sign[k]?"unterschrieben":"noch offen"}</span><button type="button" class="mini" data-signclr="${k}">Löschen</button></div></div>`).join("")}</div></section>`;
+  const nav=`<div class="ppnav">${st>1?`<button type="button" data-ppstep="${st-1}">‹ Zurück</button>`:'<button type="button" id="ppcancel" class="ghost">Verwerfen</button>'}<span class="small muted">Schritt ${st} von 5 · wird automatisch gespeichert</span>${st<5?`<button type="button" class="primary" data-ppstep="${st+1}">Weiter ›</button>`:`<button type="button" class="primary" id="ppfinish">Protokoll abschließen</button>`}</div>`;
+  return `<div><div class="eyebrow">${esc(street())} ${esc(u.hnr)} · ${esc(short(u))}</div><h2>Übergabeprotokoll ${esc(pp.kind)}</h2></div>${stepper}${body}${nav}`;
+};
+function ppView(pp,forTenant){
+  const u=unitById(pp.unit);const defects=ppDefects(pp);
+  return `<div class="row spread"><span class="pill p-ok">abgeschlossen ${esc(fmtT(pp.done))}</span><button type="button" data-print>Als PDF speichern</button></div>
+  <div class="pairs"><span>Art</span><b>${esc(pp.kind)}</b><span>Datum</span><b>${fmtD(pp.date)}</b><span>Wohnung</span><b>${esc(street())} ${esc(u?.hnr||"")} · ${esc(short(u))}</b><span>Mieter</span><b>${esc(pp.tenantName)}</b>${pp.present?`<span>Anwesend</span><b>${esc(pp.present)}</b>`:""}</div>
+  <h3>Zählerstände</h3><div class="ftbl"><table class="keep"><thead><tr><th>Zähler</th><th>Nummer</th><th>Stand</th></tr></thead><tbody>${pp.meters.map(m=>`<tr><td>${esc(m.type)}</td><td class="mono">${esc(m.no)}</td><td>${m.value?num(m.value,1)+" "+esc(m.unit):"–"}${m.photo?` <button type="button" class="mini" data-ppimg="${esc(m.photo)}">Foto</button>`:""}</td></tr>`).join("")}</tbody></table></div>
+  <h3>Schlüssel</h3><p style="margin:0">${pp.keys.filter(k=>k.count>0).map(k=>`${k.count}× ${esc(k.type)}`).join(", ")} (insgesamt ${pp.keys.reduce((s,k)=>s+k.count,0)})</p>
+  <h3>Räume</h3>${pp.rooms.map(r=>`<div class="pproom"><b>${esc(r.name)}</b><div class="small">${Object.entries(r.items).map(([k,v])=>`<span class="${v.st==="mangel"?"bad":""}">${v.st==="mangel"?"✕":v.st==="ok"?"✓":"–"} ${esc(k)}${v.note?": "+esc(v.note):""}</span>`).join(" · ")}</div>${r.note?`<div class="small muted">${esc(r.note)}</div>`:""}${r.photos.length?`<div class="ppgallery">${r.photos.map(ph=>`<button type="button" class="ppthumb" data-ppimg="${esc(ph)}"><img src="${esc(ph)}" alt="Foto ${esc(r.name)}"></button>`).join("")}</div>`:""}</div>`).join("")}
+  <h3>Mängel (${defects.length})</h3>${defects.length?`<ul class="checks">${defects.map(d=>`<li class="bad"><span>✕</span>${esc(d.room)}: ${esc(d.item)}${d.note?" – "+esc(d.note):""}</li>`).join("")}</ul>`:'<p style="margin:0">Keine Mängel festgestellt.</p>'}
+  ${pp.agreements?`<h3>Vereinbarungen</h3><p style="margin:0">${esc(pp.agreements)}</p>`:""}${pp.inventory?`<h3>Inventar</h3><p style="margin:0">${esc(pp.inventory)}</p>`:""}
+  <h3>Unterschriften</h3><div class="signs">${[["ll","Vermieter / Hausverwaltung"],["tn","Mieter"]].map(([k,l])=>`<div class="sign"><span class="small">${esc(l)}</span>${pp.sign[k]?`<img src="${esc(pp.sign[k])}" alt="Unterschrift ${esc(l)}">`:'<span class="muted small">nicht unterschrieben</span>'}</div>`).join("")}</div>`;
+}
+V["v-ppview"]=()=>{const pp=(S.protocols||[]).find(x=>x.id===state.ppv);if(!pp)return "<p>Protokoll nicht gefunden.</p>";
+  return `<button type="button" class="back" data-ppback>‹ Zurück</button><div><div class="eyebrow">Übergabeprotokoll</div><h2>${esc(pp.kind)} ${esc(pp.tenantName)}</h2></div><section class="box report">${ppView(pp,S.role==="tenant")}</section>`;};
+function wirePP(){
+  const pp=S.ppDraft;const sv=()=>{save();};
+  on("[data-ppstart]","click",(e,b)=>{const [uidd,kind]=b.dataset.ppstart.split("|");if(S.ppDraft&&S.ppDraft.unit===uidd){location.hash="v-pp";return;}S.ppDraft=ppNew(unitById(uidd),kind||"");save();location.hash="v-pp";});
+  on("[data-ppopen]","click",(e,b)=>{state.ppv=b.dataset.ppopen;state.ppret=location.hash;location.hash=S.role==="tenant"?"t-ppview":"v-ppview";});
+  on("[data-ppback]","click",()=>{history.length>1?history.back():(location.hash=S.role==="tenant"?"t-flat":"v-units");});
+  on("[data-ppimg]","click",(e,b)=>{$("#viewer-img").src=b.dataset.ppimg;$("#viewer-t").textContent="Foto";$("#viewer").hidden=false;});
+  if(!pp||route()!=="v-pp")return;
+  on("[data-ppstep]","click",(e,b)=>{pp.step=Number(b.dataset.ppstep);sv();render();scrollTo(0,0);});
+  on("[data-pp]","input",(e,el)=>{pp[el.dataset.pp]=el.value;sv();});
+  on("[data-pp]","change",(e,el)=>{pp[el.dataset.pp]=el.value;sv();if(el.dataset.pp==="kind")render();});
+  on("[data-ppm]","input",(e,el)=>{pp.meters[Number(el.dataset.ppm)].value=el.value;sv();});
+  on("[data-ppmphoto]","change",async(e,el)=>{const f=el.files[0];if(!f)return;pp.meters[Number(el.dataset.ppmphoto)].photo=await toData(f);sv();render();});
+  on("[data-ppkey]","click",(e,b)=>{const [i,d]=b.dataset.ppkey.split("|").map(Number);pp.keys[i].count=Math.max(0,pp.keys[i].count+d);sv();render();});
+  on("#ppkeyadd","click",()=>{const v=$("#ppkeynew").value.trim();if(!v)return;pp.keys.push({type:v,count:1});sv();render();});
+  on("[data-ppi]","click",(e,b)=>{const [ri,k,v]=b.dataset.ppi.split("|");const it=pp.rooms[Number(ri)].items[k];it.st=it.st===v?"":v;sv();render();
+    if(v==="mangel")setTimeout(()=>document.querySelector(`[data-ppn="${ri}|${CSS.escape(k)}"]`)?.focus(),0);});
+  on("[data-ppn]","input",(e,el)=>{const [ri,k]=el.dataset.ppn.split("|");pp.rooms[Number(ri)].items[k].note=el.value;sv();});
+  on("[data-pprnote]","input",(e,el)=>{pp.rooms[Number(el.dataset.pprnote)].note=el.value;sv();});
+  on("[data-ppallok]","click",(e,b)=>{const r=pp.rooms[Number(b.dataset.ppallok)];Object.values(r.items).forEach(v=>{if(!v.st)v.st="ok";});sv();render();});
+  on("[data-pprm]","click",(e,b)=>{const i=Number(b.dataset.pprm);const before=JSON.stringify(pp.rooms);pp.rooms.splice(i,1);sv();render();toast("Raum entfernt.",()=>{pp.rooms=JSON.parse(before);sv();render();});});
+  on("#pproomadd","click",()=>{const v=$("#pproomnew").value.trim();if(!v)return;pp.rooms.push({name:v,items:Object.fromEntries(PP_ITEMS.map(x=>[x,{st:"",note:""}])),photos:[],note:""});sv();render();});
+  on("[data-ppphotos]","change",async(e,el)=>{const r=pp.rooms[Number(el.dataset.ppphotos)];for(const f of Array.from(el.files).slice(0,8))r.photos.push(await toData(f));sv();render();});
+  on("[data-ppdelph]","click",(e,b)=>{const [ri,pi]=b.dataset.ppdelph.split("|").map(Number);pp.rooms[ri].photos.splice(pi,1);sv();render();});
+  on("#ppmkdmg","change",(e,c)=>{pp.makeDamages=c.checked;sv();});
+  on("#ppcancel","click",(e,b)=>{if(b.dataset.sure){const u=pp.unit;S.ppDraft=null;save();state.unit=u;state.unitTab="uebergabe";location.hash="v-units";}else{b.dataset.sure="1";b.textContent="Wirklich verwerfen?";}});
+  document.querySelectorAll("canvas[data-sign]").forEach(cv=>{const k=cv.dataset.sign;const g=cv.getContext("2d");g.lineWidth=3;g.lineCap="round";g.strokeStyle="#1d1d1f";
+    if(pp.sign[k]){const im=new Image();im.onload=()=>g.drawImage(im,0,0);im.src=pp.sign[k];}
+    let drawing=false;const pos=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
+    cv.addEventListener("pointerdown",e=>{drawing=true;cv.setPointerCapture(e.pointerId);const [x,y]=pos(e);g.beginPath();g.moveTo(x,y);});
+    cv.addEventListener("pointermove",e=>{if(!drawing)return;const [x,y]=pos(e);g.lineTo(x,y);g.stroke();});
+    const end=()=>{if(!drawing)return;drawing=false;pp.sign[k]=cv.toDataURL("image/png");sv();const st=cv.parentElement.querySelector(".muted");if(st)st.textContent="unterschrieben";};
+    cv.addEventListener("pointerup",end);cv.addEventListener("pointercancel",end);});
+  on("[data-signclr]","click",(e,b)=>{pp.sign[b.dataset.signclr]="";sv();render();});
+  on("#ppfinish","click",()=>{
+    const missing=[];if(!pp.tenantName.trim())missing.push("Name des Mieters (Schritt 1)");if(!pp.sign.ll)missing.push("Unterschrift Vermieter");if(!pp.sign.tn)missing.push("Unterschrift Mieter");
+    const open=pp.rooms.reduce((s,r)=>s+Object.values(r.items).filter(v=>!v.st).length,0);
+    if(missing.length){toast("Noch offen: "+missing.join(", "));return;}
+    const u=unitById(pp.unit);const defects=ppDefects(pp);const done={...pp,done:Date.now(),unchecked:open};delete done.step;
+    change(()=>{S.protocols=S.protocols||[];S.protocols.unshift(done);
+      pp.meters.forEach(m=>{const mm=u.meters.find(x=>x.id===m.id);if(mm&&Number(m.value))mm.readings.push({d:pp.date,v:Number(m.value),by:"Übergabe "+pp.kind});});
+      S.unitLog.unshift({id:uid(),unit:u.id,date:pp.date,kind:"Übergabe",title:`Übergabeprotokoll ${pp.kind} ${pp.tenantName}`,text:`${defects.length?defects.length+" Mängel":"Keine Mängel"}, ${pp.keys.reduce((s,k)=>s+k.count,0)} Schlüssel, ${pp.rooms.reduce((s,r)=>s+r.photos.length,0)} Fotos.`,by:"Vermieter",pp:done.id});
+      u.docs.push({t:`Übergabeprotokoll ${pp.kind} ${pp.tenantName}`,d:pp.date,scope:"tenancy",pp:done.id});
+      if(pp.makeDamages&&pp.kind==="Einzug"||pp.makeDamages&&pp.kind==="Auszug")defects.forEach(d=>S.damages.unshift({id:uid(),unit:u.id,title:`${d.room}: ${d.item}`,desc:`Aus Übergabeprotokoll ${pp.kind} vom ${fmtD(pp.date)}${d.note?": "+d.note:""}`,area:d.room==="Bad"?"Bad":d.room==="Küche"?"Küche":"Sonstiges",urgency:"normal",status:"gemeldet",at:Date.now(),craft:"",photo:"",fromPP:done.id,log:[{s:"gemeldet",at:Date.now()}]}));
+      S.ppDraft=null;});
+    state.ppv=done.id;location.hash="v-ppview";toast(`Protokoll abgeschlossen${open?` (${open} Punkte nicht geprüft)`:""}. Der Mieter bekommt eine Kopie.`);});
+}
+async function toData(file){const b=await shrink(file,900);return await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b);});}
+
+/* ---------- life record (Lebensakte) ---------- */
+const KIND_ICON={"Reparatur":"craft","Modernisierung":"units","Renovierung":"units","Übergabe":"flat","Prüfung":"check","Zähler":"meter","Schaden":"damage","Aufgabe":"check","Bericht":"units","Dokument":"units","Wartung":"bell"};
+function tenancyAt(u,date){return (u.tenancies||[]).find(t=>date>=t.from&&(!t.to||date<=t.to))}
+function lifeEvents(u){
+  const ev=[];const dt=ts=>iso(new Date(ts));
+  (S.unitLog||[]).filter(e=>e.unit===u.id).forEach(e=>ev.push({date:e.date,kind:e.kind,title:e.title,text:e.text,by:e.by,personal:e.kind==="Übergabe",ref:e.pp?"pp|"+e.pp:"log|"+e.id}));
+  S.damages.filter(d=>d.unit===u.id).forEach(d=>ev.push({date:dt(d.at),kind:"Schaden",title:d.title,text:d.desc,status:d.status,by:"",personal:false,ref:"dmg|"+d.id}));
+  (S.assign||[]).filter(a=>a.unit===u.id&&a.status==="erledigt"&&a.result).forEach(a=>{const bad=a.items.filter((_,i)=>a.result.checks[i]==="mangel").length;ev.push({date:dt(a.result.at),kind:"Prüfung",title:a.title,text:bad?bad+" Mangel gemeldet":"Alle Punkte in Ordnung",by:"",personal:false,ref:"task|"+a.id});});
+  (S.reports||[]).filter(r=>r.share&&(r.share===u.id||r.share==="h:"+u.hnr)).forEach(r=>ev.push({date:dt(r.at),kind:"Bericht",title:r.title,text:r.text,by:"Hausmeister",personal:false,ref:"rep|"+r.id}));
+  u.meters.forEach(m=>m.readings.filter(r=>r.by&&r.by!=="Ablesung").forEach(r=>ev.push({date:r.d,kind:"Zähler",title:`${m.type}: ${num(r.v,1)} ${m.unit}`,text:"Zählerstand gemeldet",by:"",personal:false,ref:"meter|"+m.id})));
+  u.docs.forEach((d,i)=>{if(!d.pp)ev.push({date:d.d,kind:"Dokument",title:d.t,text:"",by:"",personal:d.scope==="tenancy",ref:"doc|"+u.id+":"+i});});
+  (u.tenancies||[]).forEach(t=>ev.forEach(e=>{if(!e.tn){const tt=e.date>=t.from&&(!t.to||e.date<=t.to)?t:null;if(tt)e.tn=tt.name;}}));
+  ev.forEach(e=>{if(e.kind==="Übergabe"){const own=(u.tenancies||[]).find(t=>e.title.endsWith(t.name));if(own)e.tn=own.name;}});
+  return ev.sort((a,b)=>b.date.localeCompare(a.date));
+}
+function lifeHtml(u,forTenant){
+  const myT=forTenant?(u.tenancies||[]).find(t=>t.tenant===S.tenantView):null;
+  let ev=lifeEvents(u);
+  if(forTenant&&myT){ev=ev.filter(e=>e.personal?e.tn===myT.name:(e.date>=myT.from||!["Dokument","Zähler","Prüfung"].includes(e.kind)));}
+  const f=state.lf||"";if(!forTenant&&f) ev=ev.filter(e=>e.tn===f||(!e.tn&&f==="__none"));
+  const years=[...new Set(ev.map(e=>e.date.slice(0,4)))];
+  return `${!forTenant?`<div class="row spread"><div class="seg tabs">${[["","Alle"],...(u.tenancies||[]).map(t=>[t.name,t.name])].map(([k,l])=>`<button type="button" data-lf="${esc(k)}" aria-pressed="${f===k}">${esc(l)}</button>`).join("")}</div><button type="button" data-print>Akte als PDF</button></div>
+    <div class="tenancybar">${(u.tenancies||[]).map(t=>`<div class="tcy ${t.to?"":"now"}"><b>${esc(t.name)}</b><span>${fmtD(t.from)} bis ${t.to?fmtD(t.to):"heute"}</span>${t.lease?`<span>${eur(t.lease.cold)} kalt</span>`:""}</div>`).join("")||'<p class="small muted">Noch kein Mietverhältnis.</p>'}</div>`:
+    `<p class="small muted" style="margin:0">Alles, was in deiner Wohnung gemacht wurde. Vor deinem Einzug siehst du nur Reparaturen und Arbeiten, keine Daten deiner Vormieter.</p>`}
+  <div class="timeline">${years.map(y=>`<div class="tyear">${y}</div>${ev.filter(e=>e.date.startsWith(y)).map(e=>{const before=forTenant&&myT&&e.date<myT.from;return `<div class="tev click" data-life="${esc(e.ref||"")}" data-before="${before?1:0}" tabindex="0" role="button"><span class="tic">${icon(KIND_ICON[e.kind]||"units")}</span><div><div class="row" style="gap:6px"><span class="pill p-mute">${esc(e.kind)}</span><span class="small muted">${fmtD(e.date)}</span>${e.status?`<span class="pill ${statusCls(e.status)}">${esc(e.status)}</span>`:""}${before?'<span class="pill p-mute">vor deinem Einzug</span>':""}</div><div class="t">${esc(e.title)}</div>${e.text?`<div class="d clamp">${esc(e.text)}</div>`:""}${!forTenant&&(e.tn||e.by)?`<div class="d">${e.tn?"Mietzeit: "+esc(e.tn):""}${e.tn&&e.by?" · ":""}${e.by?esc(e.by):""}</div>`:""}</div><span class="go">›</span></div>`}).join("")}`).join("")||'<p class="muted">Noch keine Einträge.</p>'}</div>`;
+}
+
+/* ---------- assigned tasks ---------- */
+function dueTxt(a){const d=daysUntil(a.due);return d<0?`${-d} Tage überfällig`:d===0?"heute fällig":`fällig in ${d} Tagen`}
+function dueCls(a){if(a.status==="erledigt")return "p-ok";const d=daysUntil(a.due);return d<0?"p-bad":d<=3?"p-warn":"p-mute"}
+function resultHtml(a){if(!a.result)return "";const r=a.result;const bad=a.items.filter((_,i)=>r.checks[i]==="mangel");
+  return `<div class="result"><div class="small muted">Erledigt am ${esc(fmtT(r.at))} von ${esc(a.to==="janitor"?S.janitor.name:tenantOf(unitById(a.unit))?.name||"")}${r.min?` · ${r.min} Min.`:""}${r.material?` · Material: ${esc(r.material)}`:""}</div>
+    <ul class="checks">${a.items.map((it,i)=>`<li class="${r.checks[i]==="mangel"?"bad":"ok"}"><span>${r.checks[i]==="mangel"?"✕":"✓"}</span>${esc(it)}</li>`).join("")}</ul>
+    ${r.text?`<p style="margin:0">„${esc(r.text)}“</p>`:""}${r.photo?`<button type="button" class="dphoto" data-aphoto="${a.id}"><img src="${esc(r.photo)}" alt="Nachweisfoto"></button>`:""}
+    ${bad.length?linkedDmgHtml(dmgOf(a),S.role==="landlord"):""}</div>`}
+function whoTxt(a){const u=unitById(a.unit);return a.to==="janitor"?`Hausmeister ${S.janitor.name}`:`${tenantOf(u)?.name||""} · ${u?u.name:""}`}
+function allReports(){
+  const t=(S.assign||[]).filter(a=>a.status==="erledigt"&&a.result).map(a=>{const bad=a.items.filter((_,i)=>a.result.checks[i]==="mangel").length;return {key:"a:"+a.id,at:a.result.at,title:a.title,who:whoTxt(a),hnr:unitById(a.unit)?.hnr||"",bad,min:a.result.min||0,photo:!!a.result.photo,kind:"Aufgabe",unseen:!a.seen}});
+  const r=(S.reports||[]).filter(x=>!(S.assign||[]).some(a=>a.result&&a.title===x.title&&Math.abs(a.result.at-x.at)<5000)).map(x=>({key:"r:"+x.id,at:x.at,title:x.title,who:`Hausmeister ${S.janitor.name}`,hnr:"",bad:/^Mangel/.test(x.text)?1:0,min:x.min||0,photo:!!x.photo,kind:x.kind}));
+  return [...t,...r].sort((a,b)=>b.at-a.at);
+}
+function reportDetail(key){
+  const [k,id]=key.split(":");
+  if(k==="a"){const a=S.assign.find(x=>x.id===id);if(!a)return "";const r=a.result;const bad=a.items.filter((_,i)=>r.checks[i]==="mangel");const dmg=dmgOf(a);
+    return `<section class="box report"><div class="row spread"><button type="button" class="back" data-repclose>‹ Alle Berichte</button><span class="pill ${bad.length?"p-warn":"p-ok"}">${bad.length?bad.length+" Mangel":"alles in Ordnung"}</span></div>
+      <div><div class="eyebrow">Bericht · ${esc(REPEAT[a.repeat]||"einmalig")}</div><h2 style="font-size:1.7rem">${esc(a.title)}</h2></div>
+      <div class="pairs"><span>Erledigt von</span><b>${esc(a.to==="janitor"?"Hausmeister "+S.janitor.name:tenantOf(unitById(a.unit))?.name||"")}</b>${a.unit?`<span>Wohnung</span><b>${esc(street())} ${esc(unitById(a.unit)?.hnr)} · ${esc(short(unitById(a.unit)))}</b>`:""}<span>Erledigt am</span><b>${esc(fmtT(r.at))}</b><span>Fällig war</span><b>${fmtD(a.due)}${D(iso(new Date(r.at)))>D(a.due)?' <span class="pill p-warn">verspätet</span>':' <span class="pill p-ok">pünktlich</span>'}</b>${r.min?`<span>Zeitaufwand</span><b>${r.min} Minuten</b>`:""}${r.material?`<span>Material</span><b>${esc(r.material)}</b>`:""}</div>
+      <h3>Checkliste</h3><ul class="checks big">${a.items.map((it,i)=>`<li class="${r.checks[i]==="mangel"?"bad":"ok"}"><span>${r.checks[i]==="mangel"?"✕":"✓"}</span>${esc(it)}<em>${r.checks[i]==="mangel"?"Mangel":"in Ordnung"}</em></li>`).join("")}</ul>
+      ${r.text?`<h3>Bemerkung</h3><p style="margin:0">„${esc(r.text)}“</p>`:""}
+      ${r.photo?`<h3>Foto</h3><button type="button" class="dphoto" data-aphoto="${a.id}" style="max-width:320px"><img src="${esc(r.photo)}" alt="Foto zum Bericht"></button>`:'<p class="small muted" style="margin:0">Kein Foto angehängt.</p>'}
+      ${linkedDmgHtml(dmg,true)}
+      ${a.note?`<p class="small muted" style="margin:0">Dein Hinweis an den Mieter war: ${esc(a.note)}</p>`:""}
+      <div class="row">${a.unit?(a.shared?'<span class="pill p-ok">An den Mieter gesendet</span>':`<button type="button" class="primary" data-share="a:${a.id}">Bericht an Mieter senden</button>`):""}<button type="button" data-print>Als PDF speichern</button><button type="button" data-repmsg="${a.unit||""}" ${a.unit?"":"hidden"}>Nachricht an Mieter</button></div></section>`;}
+  const x=(S.reports||[]).find(r=>r.id===id);if(!x)return "";
+  return `<section class="box report"><div class="row spread"><button type="button" class="back" data-repclose>‹ Alle Berichte</button><span class="pill p-mute">${esc(x.kind)}</span></div>
+    <div><div class="eyebrow">Bericht vom Hausmeister</div><h2 style="font-size:1.7rem">${esc(x.title)}</h2></div>
+    <div class="pairs"><span>Von</span><b>${esc(S.janitor.name)}, ${esc(S.janitor.company)}</b><span>Datum</span><b>${esc(fmtT(x.at))}</b>${x.min?`<span>Zeitaufwand</span><b>${x.min} Minuten</b>`:""}${x.material?`<span>Material</span><b>${esc(x.material)}</b>`:""}</div>
+    <h3>Was wurde gemacht</h3><p style="margin:0">${esc(x.text)}</p>
+    ${x.photo?`<button type="button" class="dphoto" data-rphoto="${x.id}" style="max-width:320px"><img src="${esc(x.photo)}" alt="Foto zum Bericht"></button>`:""}
+    <div class="row">${x.share?`<span class="pill p-ok">Gesendet an ${x.share.startsWith("h:")?"alle Mieter in Nr. "+esc(x.share.slice(2)):esc(tenantOf(unitById(x.share))?.name||"")}</span>`:`<select id="share-to" aria-label="An wen senden" style="width:auto">${houses().map(h=>`<option value="h:${esc(h)}">Alle Mieter in Nr. ${esc(h)}</option>`).join("")}${unitOptions(false)}</select><button type="button" class="primary" data-share="r:${x.id}">An Mieter senden</button>`}<button type="button" data-print>Als PDF speichern</button></div></section>`;
+}
+V["v-tasks"]=()=>{
+  const all=S.assign||[];const open=all.filter(a=>a.status==="offen").sort((a,b)=>a.due.localeCompare(b.due));const reps=allReports();
+  const unseen=reps.filter(r=>r.unseen).length;const tab=state.vt||"offen";
+  const tplNames=Object.keys(TASK_TPL);const tpl=TASK_TPL[state.tpl||tplNames[0]];
+  const tabs=`<div class="seg tabs bigtabs" role="tablist"><button type="button" data-vt="offen" aria-pressed="${tab==="offen"}">Offen <small>${open.length}</small></button><button type="button" data-vt="berichte" aria-pressed="${tab==="berichte"}">Erledigt & Berichte <small>${reps.length}</small>${unseen?` <span class="badge">${unseen} neu</span>`:""}</button><button type="button" data-vt="neu" aria-pressed="${tab==="neu"}">+ Neue Aufgabe</button></div>`;
+  let body="";
+  const oid=onlyFor("v-tasks");const oneA=oid&&all.find(a=>a.id===oid);
+  if(oneA&&oneA.status==="offen"){const a=oneA;const u=unitById(a.unit);
+    return `${backBar("Alle Aufgaben")}<div><div class="eyebrow">Aufgabe · ${esc(REPEAT[a.repeat]||"einmalig")}${a.rot?" · reihum":""}</div><h2>${esc(a.title)}</h2></div>
+    <section class="box" data-focus="${a.id}"><div class="row spread"><span class="pill ${dueCls(a)}">${esc(dueTxt(a))}</span><span class="small muted">zugewiesen am ${esc(fmtT(a.at))}</span></div>
+      <div class="pairs"><span>Zuständig</span><b>${a.to==="janitor"?"Hausmeister "+esc(S.janitor.name):esc(tenantOf(u)?.name||"")}</b>${u?`<span>Wohnung</span><b>${esc(street())} ${esc(u.hnr)} · ${esc(short(u))}</b>`:""}<span>Fällig bis</span><b>${fmtD(a.due)}</b><span>Foto</span><b>${a.proof?"erwünscht (freiwillig)":"nicht nötig"}</b></div>
+      ${a.note?`<div class="callout">${esc(a.note)}</div>`:""}
+      ${prevHtml(a,true)}
+      <h3>Checkliste</h3><ul class="checks pend big">${a.items.map(it=>`<li><span>○</span>${esc(it)}</li>`).join("")}</ul>
+      <form class="add" id="f-due" data-id="${a.id}" style="border-top:1px solid var(--line)"><label style="flex:0 1 200px">Frist ändern<input name="due" type="date" value="${a.due}" required></label><button type="submit">Frist speichern</button></form>
+      <div class="row"><button type="button" class="primary" data-remind="${a.id}">Erinnern</button>${a.unit?`<button type="button" data-repmsg="${a.unit}">Nachricht an Mieter</button>`:""}<button type="button" class="ghost" data-adel="${a.id}">Zurückziehen</button></div></section>`;}
+  if(tab==="offen") body=open.map(a=>`<section class="box" data-focus="${a.id}"><div class="row spread"><div><h3>${esc(a.title)}</h3><div class="small muted">${a.to==="janitor"?`<span class="pill p-mute">Hausmeister</span> ${esc(S.janitor.name)}`:esc(whoTxt(a))} · ${esc(REPEAT[a.repeat]||"einmalig")}${a.rot?" · reihum":""}</div></div><span class="pill ${dueCls(a)}">${esc(dueTxt(a))}</span></div>
+    ${a.note?`<p class="small" style="margin:0">${esc(a.note)}</p>`:""}<ul class="checks pend">${a.items.map(it=>`<li><span>○</span>${esc(it)}</li>`).join("")}</ul><div class="row"><button type="button" data-remind="${a.id}">Erinnern</button><button type="button" class="ghost" data-adel="${a.id}">Zurückziehen</button></div></section>`).join("")||'<section class="box"><p class="muted" style="margin:0">Keine offenen Aufgaben.</p></section>';
+  if(tab==="berichte"){
+    if(state.rep) body=reportDetail(state.rep);
+    else body=`<section class="box"><div class="row spread"><h3>Alle Berichte</h3><span class="small muted">Antippen öffnet den ganzen Bericht</span></div>
+      <div class="ftbl"><table class="keep reptbl"><thead><tr><th class="c-dt">Datum</th><th>Aufgabe</th><th>Wer</th><th class="c-res">Ergebnis</th></tr></thead><tbody>
+      ${reps.map(r=>`<tr data-rep="${r.key}" tabindex="0" class="${r.unseen?"newrow":""}"><td class="c-dt">${esc(fmtD(iso(new Date(r.at))).slice(0,6))}</td><td><b>${esc(r.title)}</b>${r.unseen?' <span class="badge">neu</span>':""}<br><span class="small muted">${esc(r.kind)}${r.min?" · "+r.min+" Min.":""}${r.photo?" · mit Foto":""}</span></td><td>${esc(r.who)}</td><td class="c-res"><span class="pill ${r.bad?"p-warn":"p-ok"}">${r.bad?r.bad+" Mangel":"in Ordnung"}</span></td></tr>`).join("")||'<tr><td colspan="4" class="muted">Noch keine Berichte.</td></tr>'}
+      </tbody></table></div></section>`;
+  }
+  if(tab==="neu") body=`<section class="box"><h3>Neue Aufgabe zuweisen</h3>
+    <div class="seg tabs">${tplNames.map(n=>`<button type="button" data-tpl="${esc(n)}" aria-pressed="${(state.tpl||tplNames[0])===n}">${esc(n)}</button>`).join("")}</div>
+    <form class="add" id="f-assign" style="border:0;padding:0">
+      <label style="flex:2 1 240px">Aufgabe<input name="title" required value="${esc(state.tpl&&state.tpl!=="Sonstiges"?state.tpl:state.tpl==="Sonstiges"?"":tplNames[0])}" placeholder="z. B. Dachbodenfenster schließen"></label>
+      <label style="flex:1 1 200px">Wer?<select name="unit"><option value="__janitor">Hausmeister (${esc(S.janitor.name)})</option><option value="__all">Alle Wohnungen (alle Häuser)</option><option value="__rot">Reihum (jede Runde eine andere)</option>${unitOptions(true)}</select></label>
+      <label style="flex:0 1 170px">Fällig bis<input name="due" type="date" required value="${addDays(today(),14)}"></label>
+      <label style="flex:0 1 170px">Wiederholen<select name="repeat">${Object.entries(REPEAT).map(([k,v])=>`<option value="${k}" ${Number(k)===tpl.repeat?"selected":""}>${v}</option>`).join("")}</select></label>
+      <label style="flex:1 1 100%">Checkliste (eine Zeile pro Punkt)<textarea name="items" rows="${Math.max(3,tpl.items.length)}" placeholder="Was soll geprüft werden?">${esc(tpl.items.join("\n"))}</textarea></label>
+      <label style="flex:1 1 100%">Hinweis an den Mieter (optional)<input name="note" placeholder="z. B. Schlüssel für den Heizraum liegt im Briefkasten"></label>
+      <label class="chk"><input type="checkbox" name="proof" ${tpl.proof?"checked":""}> Foto erwünscht (freiwillig für den Mieter)</label>
+      <button class="primary" type="submit">Zuweisen</button></form></section>`;
+  return `<h2>Aufgaben</h2>
+  <div class="kpis"><button type="button" class="kpi kbtn" data-sheet="ll-open"><span class="l">Offen</span><span class="v">${open.length}</span><span class="s">Aufgaben anzeigen <span class="go">›</span></span></button>
+  <button type="button" class="kpi kbtn" data-sheet="ll-over"><span class="l">Überfällig</span><span class="v ${open.some(a=>daysUntil(a.due)<0)?"bad":"ok"}">${open.filter(a=>daysUntil(a.due)<0).length}</span><span class="s">Aufgaben anzeigen <span class="go">›</span></span></button>
+  <button type="button" class="kpi kbtn" data-vt="berichte"><span class="l">Erledigt & Berichte</span><span class="v ok">${reps.length}</span><span class="s">${unseen?unseen+" neu":"alle gelesen"}</span></button></div>
+  ${tabs}${body}
+  ${tab!=="berichte"?'<p class="small muted" style="margin:0">Rauchmelder: In Thüringen müssen laut Bauordnung die Bewohner die Betriebsbereitschaft sicherstellen, außer der Eigentümer übernimmt das selbst. Mit Hauswerk ist dokumentiert, dass geprüft wurde.</p>':""}`;
+};
+V["t-tasks"]=()=>{
+  const u=myUnit();const mine=(S.assign||[]).filter(a=>a.unit===u.id).sort((a,b)=>(a.status==="erledigt")-(b.status==="erledigt")||a.due.localeCompare(b.due));
+  return `<h2>Aufgaben</h2>${mine.map(a=>`<section class="box"><div class="row spread"><h3>${esc(a.title)}</h3><span class="pill ${dueCls(a)}">${a.status==="erledigt"?"erledigt":esc(dueTxt(a))}</span></div>
+    <div class="small muted">vom Vermieter · ${esc(REPEAT[a.repeat]||"einmalig")} · bis ${fmtD(a.due)}</div>
+    ${a.note?`<div class="callout">${esc(a.note)}</div>`:""}
+    ${a.status==="erledigt"?resultHtml(a):`${prevHtml(a,false)}<form class="taskform" data-aform="${a.id}">
+      ${a.items.map((it,i)=>`<div class="chkrow"><span>${esc(it)}</span><div class="seg"><button type="button" data-ck="${a.id}|${i}|ok" aria-pressed="${state.ck?.[a.id]?.[i]==="ok"}">In Ordnung</button><button type="button" data-ck="${a.id}|${i}|mangel" aria-pressed="${state.ck?.[a.id]?.[i]==="mangel"}">Mangel</button></div></div>`).join("")}
+      <label class="small muted" style="display:flex;flex-direction:column;gap:4px">Bemerkung (optional)<input name="text" placeholder="z. B. Melder im Flur piept leise"></label>
+      <label class="small muted" style="display:flex;flex-direction:column;gap:4px">${a.proof?"Foto (optional, vom Vermieter erwünscht)":"Foto (optional)"}<input name="photo" type="file" accept="image/*"></label>
+      <span class="small err" data-aerr="${a.id}" hidden>Bitte jeden Punkt mit „In Ordnung“ oder „Mangel“ beantworten.</span>
+      <button class="primary" type="submit">Erledigt melden</button></form>`}</section>`).join("")||'<section class="box"><p class="muted" style="margin:0">Keine Aufgaben. Wenn dein Vermieter dir etwas zuweist, erscheint es hier.</p></section>'}`;
+};
+
+/* ---------- janitor (Hausmeister) ---------- */
+const jOpen=()=>[...(S.assign||[]).filter(a=>a.to==="janitor"&&a.status==="offen").map(a=>({k:"task",a,due:a.due})),...S.damages.filter(d=>d.craft==="janitor"&&d.status!=="erledigt").map(d=>({k:"dmg",d,due:addDays(iso(new Date(d.at)),d.urgency==="dringend"?1:7)}))].sort((x,y)=>x.due.localeCompare(y.due));
+function reportsList(n){const r=[...(S.reports||[])].sort((a,b)=>b.at-a.at).slice(0,n);return `<div class="list">${r.map(x=>`<div class="item" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="pill p-mute">${esc(x.kind)}</span><div><div class="t">${esc(x.title)}</div><div class="d">${esc(x.text)}${x.material?" · Material: "+esc(x.material):""}</div>${x.photo?`<button type="button" class="dphoto" data-rphoto="${x.id}" style="max-width:140px;margin-top:6px"><img src="${esc(x.photo)}" alt="Foto zum Bericht"></button>`:""}</div><span class="small muted" style="text-align:right">${esc(fmtT(x.at))}<br>${x.min?x.min+" Min.":""}</span></div>`).join("")||'<p class="muted small">Noch keine Berichte.</p>'}</div>`}
+V["h-start"]=()=>{
+  const o=jOpen();const over=o.filter(x=>daysUntil(x.due)<0).length;const mins=(S.reports||[]).filter(r=>Date.now()-r.at<30*864e5).reduce((s,r)=>s+(r.min||0),0);
+  return `<div><div class="eyebrow">${esc(S.house.name)}, ${esc(S.house.city)}</div><h2>Hallo ${esc(S.janitor.name)}</h2></div>
+  <div class="kpis"><button type="button" class="kpi kbtn" data-sheet="j-open"><span class="l">Offen</span><span class="v ${o.length?"warn":"ok"}">${o.length}</span><span class="s">Aufgaben und Schäden <span class="go">›</span></span></button>
+  <button type="button" class="kpi kbtn" data-sheet="j-over"><span class="l">Überfällig</span><span class="v ${over?"bad":"ok"}">${over}</span><span class="s">bitte zuerst <span class="go">›</span></span></button>
+  <div class="kpi"><span class="l">Letzte 30 Tage</span><span class="v">${num(mins/60,1)} h</span><span class="s">${(S.reports||[]).filter(r=>Date.now()-r.at<30*864e5).length} Berichte</span></div></div>
+  <section class="box"><div class="row spread"><h3>Als Nächstes</h3><a class="btn" href="#h-tasks">Alle</a></div><div class="list">${o.slice(0,5).map(x=>`<div class="item clickable" data-open="h-tasks|${(x.a||x.d).id}" tabindex="0" role="button"><span class="dot ${daysUntil(x.due)<0?"p-bad":daysUntil(x.due)<=2?"p-warn":"p-mute"}"></span><div><div class="t">${esc(x.k==="task"?x.a.title:x.d.title)}</div><div class="d">${x.k==="task"?"Aufgabe vom Vermieter":"Schaden · "+esc(unitById(x.d.unit)?.name)+" · "+esc(x.d.area)}</div></div><span class="pill ${daysUntil(x.due)<0?"p-bad":"p-mute"}">${daysUntil(x.due)<0?(-daysUntil(x.due))+" T. über":"bis "+esc(fmtD(x.due).slice(0,6))}</span></div>`).join("")||'<p class="muted small">Alles erledigt.</p>'}</div></section>
+  <section class="box"><div class="row spread"><h3>Letzte Berichte</h3><a class="btn primary" href="#h-report">Bericht schreiben</a></div>${reportsList(3)}</section>`;
+};
+V["h-tasks"]=()=>{
+  const oid=onlyFor("h-tasks");let o=jOpen();const one=oid&&o.find(x=>(x.a||x.d).id===oid);if(one)o=[one];
+  return `${one?backBar("Alle offenen Aufgaben"):""}<h2>${one?"Aufgabe":"Offene Aufgaben"}</h2>${o.map(x=>x.k==="task"?(()=>{const a=x.a;return `<section class="box"><div class="row spread"><h3>${esc(a.title)}</h3><span class="pill ${dueCls(a)}">${esc(dueTxt(a))}</span></div>
+    ${a.note?`<div class="callout">${esc(a.note)}</div>`:""}
+    ${prevHtml(a,false)}<form class="taskform" data-aform="${a.id}">${a.items.map((it,i)=>`<div class="chkrow"><span>${esc(it)}</span><div class="seg"><button type="button" data-ck="${a.id}|${i}|ok" aria-pressed="${state.ck?.[a.id]?.[i]==="ok"}">In Ordnung</button><button type="button" data-ck="${a.id}|${i}|mangel" aria-pressed="${state.ck?.[a.id]?.[i]==="mangel"}">Mangel</button></div></div>`).join("")}
+      <div class="fields"><label style="flex:0 1 140px">Zeit (Minuten)<input name="min" type="number" min="0" step="5" required placeholder="30"></label><label style="flex:1 1 200px">Material (optional)<input name="material" placeholder="z. B. 2× Leuchtmittel"></label></div>
+      <label class="small muted" style="display:flex;flex-direction:column;gap:4px">Bericht<input name="text" placeholder="Was wurde gemacht oder festgestellt?"></label>
+      <label class="small muted" style="display:flex;flex-direction:column;gap:4px">${a.proof?"Foto (optional, vom Vermieter erwünscht)":"Foto (optional)"}<input name="photo" type="file" accept="image/*"></label>
+      <span class="small err" data-aerr="${a.id}" hidden>Bitte jeden Punkt mit „In Ordnung“ oder „Mangel“ beantworten.</span>
+      <button class="primary" type="submit">Erledigt und berichten</button></form></section>`})()
+    :(()=>{const d=x.d;const u=unitById(d.unit);return `<section class="box"><div class="row spread"><div><h3>${esc(d.title)}</h3><div class="small muted">Schaden · ${esc(u?.name)} · ${esc(tenantOf(u)?.name||"")} · ${esc(d.area)}</div></div><span class="pill ${d.urgency==="dringend"?"p-bad":"p-warn"}">${esc(d.status)}</span></div>
+      <p style="margin:0">${esc(d.desc)}</p>${d.photo?`<button type="button" class="dphoto" data-photo="${d.id}"><img src="${esc(d.photo)}" alt="Foto vom Schaden"></button>`:""}
+      <form class="taskform" data-dform="${d.id}"><div class="fields"><label style="flex:0 1 140px">Zeit (Minuten)<input name="min" type="number" min="0" step="5" required placeholder="30"></label><label style="flex:1 1 200px">Material (optional)<input name="material"></label></div>
+      <label class="small muted" style="display:flex;flex-direction:column;gap:4px">Bericht<input name="text" required placeholder="z. B. Röhre getauscht, Starter ersetzt"></label>
+      <label class="small muted" style="display:flex;flex-direction:column;gap:4px">Foto (optional)<input name="photo" type="file" accept="image/*"></label>
+      <div class="row"><button class="primary" type="submit" name="res" value="done">Behoben</button><button type="submit" name="res" value="craft">Braucht Handwerker</button></div></form></section>`})()).join("")||'<section class="box"><p class="muted" style="margin:0">Keine offenen Aufgaben.</p></section>'}`;
+};
+V["h-report"]=()=>`<h2>Berichte</h2>
+  <section class="box"><h3>Neuer Bericht</h3><form class="add" id="f-report" style="border:0;padding:0">
+    <label style="flex:0 1 180px">Art<select name="kind"><option>Rundgang</option><option>Einsatz</option><option>Beobachtung</option><option>Wartung</option></select></label>
+    <label style="flex:2 1 260px">Titel<input name="title" required placeholder="z. B. Rundgang Dezember"></label>
+    <label style="flex:0 1 140px">Zeit (Minuten)<input name="min" type="number" min="0" step="5" placeholder="30"></label>
+    <label style="flex:1 1 100%">Was wurde gemacht oder festgestellt?<textarea name="text" rows="3" required></textarea></label>
+    <label style="flex:1 1 200px">Material (optional)<input name="material"></label>
+    <label style="flex:1 1 200px">Foto (optional)<input name="photo" type="file" accept="image/*"></label>
+    <button class="primary" type="submit">Bericht senden</button></form></section>
+  <section class="box"><h3>Verlauf</h3>${reportsList(50)}</section>`;
+V["h-house"]=()=>{const E=S.emerg;return `<h2>Hausinfos</h2>
+  <section class="box"><h3>Störungsnummern</h3><div class="list">${E.utilities.map(u=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(u.kind)}</div><div class="d">${esc(u.org)}</div></div>${tel(u.phone)}</div>`).join("")}</div></section>
+  <section class="box"><h3>Handwerker mit Notdienst</h3><div class="list">${S.crafts.filter(c=>c.emergency).map(c=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(c.trade)}</div><div class="d">${esc(c.company)}</div></div>${tel(c.emergency)}</div>`).join("")}</div></section>
+  ${wasteView(false).replace("<h2>Müllabfuhr</h2>","")}`;};
+
+/* ---------- emergency services ---------- */
+const ago=ts=>{const m=Math.round((Date.now()-ts)/6e4);return m<60?`vor ${Math.max(1,m)} Min.`:m<1440?`vor ${Math.round(m/60)} Std.`:`vor ${Math.round(m/1440)} Tagen`};
+const tel=p=>`<a class="telbtn" href="tel:${esc(String(p).replace(/\s/g,""))}">${esc(p)}</a>`;
+V["v-sos"]=()=>{
+  const E=S.emerg;const own=S.role==="owner";const AD=own?S.home:S.house;const crafts=S.crafts.filter(c=>c.emergency);
+  return `<div class="row spread"><div><div class="eyebrow">${esc(AD.name)}, ${esc(AD.city)}</div><h2>Notdienste</h2></div><div class="row"></div></div>
+  <section class="box sosbox"><h3>Notruf</h3><div class="sosgrid">${E.general.map(g=>`<div class="sos"><span>${esc(g.label)}</span>${tel(g.phone)}</div>`).join("")}</div></section>
+  <section class="box"><div class="row spread"><h3>Störungsnummern der Versorger</h3>${S.demo?'<span class="pill p-ok">echt, für 99887 Georgenthal geprüft</span>':""}</div>
+    <div class="ftbl"><table class="keep emtbl"><thead><tr><th>Bereich</th><th>Zuständig</th><th>Telefon</th>${own?"":'<th class="c-vis">Mieter</th>'}</tr></thead><tbody>
+    ${E.utilities.map(u=>`<tr><td><b>${esc(u.kind)}</b></td><td>${esc(u.org)}<br><span class="small muted">${esc(u.src||"")}</span></td><td>${tel(u.phone)}</td>${own?`<td><button type="button" class="ghost mini" data-utildel="${u.id}">Löschen</button></td>`:`<td class="c-vis"><input type="checkbox" data-uvis="${u.id}" ${u.tenant?"checked":""} aria-label="Für Mieter sichtbar"></td>`}</tr>`).join("")||`<tr><td colspan="4" class="muted">Noch keine Nummern. Die Störungsnummern stehen auf der Rechnung oder der Website deines Strom-, Gas- und Wasserversorgers.</td></tr>`}</tbody></table></div>${S.role==="landlord"||S.role==="owner"?`<details><summary>Nummer hinzufügen</summary><form class="add" id="f-utilnew" style="border:0;padding:8px 0 0"><label style="flex:1 1 140px">Bereich<select name="kind"><option>Strom</option><option>Gas</option><option>Wasser</option><option>Abwasser</option><option>Fernwärme</option><option>Aufzug</option><option>Sonstiges</option></select></label><label style="flex:2 1 200px">Zuständig<input name="org" required placeholder="z. B. Stadtwerke"></label><label style="flex:1 1 160px">Telefon<input name="phone" type="tel" required></label><label style="flex:2 1 200px">Hinweis<input name="src" placeholder="z. B. 24 h erreichbar"></label><button class="primary" type="submit">Speichern</button></form></details>`:""}</section>
+  <section class="box"><div class="row spread"><h3>Notdienste deiner Handwerker</h3>${S.demo?'<span class="pill p-mute">Beispielbetriebe</span>':""}</div>
+    <div class="ftbl"><table class="keep emtbl"><thead><tr><th>Gewerk</th><th>Betrieb</th><th>Erreichbar</th>${own?"":'<th class="c-vis">Mieter</th>'}</tr></thead><tbody>
+    ${crafts.map(c=>{const a=E.avail[c.id]||{now:true,until:"",upd:Date.now()};return `<tr><td><b>${esc(c.trade)}</b></td><td>${esc(c.company)}<br>${tel(c.emergency)}</td><td><span class="pill ${a.now?"p-ok":"p-warn"}">${a.now?"jetzt erreichbar":"nicht erreichbar"}</span><br><span class="small muted">${esc(a.until)} · ${esc(ago(a.upd))}</span></td>${own?"":`<td class="c-vis"><input type="checkbox" data-cvis="${c.id}" ${E.tenantCraft[c.id]?"checked":""} aria-label="Für Mieter sichtbar"></td>`}</tr>`}).join("")}</tbody></table></div>
+    <p class="small muted" style="margin:0">Betriebe, die bei Hauswerk eingetragen sind, melden ihre Notdienstzeiten selbst. Ändert sich eine Nummer, bekommst du einen Hinweis.</p></section>
+  ${E.market.length?`<section class="box ad"><div class="row spread"><h3>Notdienste in der Nähe</h3><span class="pill p-mute">Anzeige</span></div>${E.market.map(m=>`<div class="craft"><div><div class="t">${esc(m.company)}</div><div class="small muted">${esc(m.trade)} · ${esc(m.dist)} · ${esc(m.until)}</div></div><div class="cphones">${tel(m.phone)}</div><span></span></div>`).join("")}</section>`:""}
+  <section class="box"><h3>Was tun bei …</h3><div class="steps2">${E.steps.map(st=>{const c=st.trade?crafts.find(x=>x.trade===st.trade):null;const u=st.util?E.utilities.find(x=>x.kind===st.util):null;return `<details><summary><b>${esc(st.t)}</b></summary><p>${esc(st.d)}</p>${c?`<p>${esc(c.company)}: ${tel(c.emergency)}</p>`:""}${u?`<p>Störung ${esc(u.kind)}: ${tel(u.phone)}</p>`:""}</details>`}).join("")}</div>
+    ${own?"":'<p class="small muted" style="margin:0">Diese Anleitungen sehen auch die Mieter, zusammen mit den freigegebenen Nummern.</p>'}</section>
+  <section class="box"><h3>Änderungen</h3><div class="list">${E.changes.map(c=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div class="t">${esc(c.text)}</div><span class="small muted">${esc(ago(c.at))}</span></div>`).join("")}</div></section>`;
+};
+
+/* ---------- owner (Eigenheim) views ---------- */
+const H_=()=>S.home;
+function tState(t){const next=t.last?addDays(t.last,Math.round(t.months*30.44)):today();const d=daysUntil(next);return {next,d,cls:d<0?"bad":d<=30?"warn":"ok",txt:d<0?`${-d} Tage überfällig`:d===0?"heute":d<=30?`in ${d} Tagen`:`in ${Math.round(d/30)} Mon.`}}
+const PERY={"jährlich":1,"monatlich":12,"vierteljährlich":4,"halbjährlich":2};
+const noticeBy=c=>c.until&&c.notice?addDays(c.until,-Math.round(c.notice*30.44)):"";
+V["o-start"]=()=>{
+  const h=H_();const ts=h.tasks.map(t=>({t,s:tState(t)})).sort((a,b)=>a.s.d-b.s.d);const over=ts.filter(x=>x.s.d<0).length,soon=ts.filter(x=>x.s.d>=0&&x.s.d<=30).length;
+  const nsoon=h.contracts.filter(c=>{const n=noticeBy(c);return n&&daysUntil(n)>=0&&daysUntil(n)<=60}).length;
+  const score=Math.max(0,Math.min(100,100-over*12-soon*3-nsoon*4));const tone=score>=85?"ok":score>=60?"warn":"bad";const need=over+nsoon;const C=2*Math.PI*56;
+  const wd=wasteDates(2,h.waste)[0];const year=h.contracts.reduce((s,c)=>s+c.premium*(PERY[c.pay]||1),0);
+  return `<div><div class="eyebrow">${esc(new Date().toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"}))}</div><h2>${esc(h.name)}</h2></div>
+  <section class="hero"><div class="ring" role="img" aria-label="Haus-Score ${score}"><svg viewBox="0 0 132 132"><circle cx="66" cy="66" r="56" fill="none" stroke="var(--fill)" stroke-width="12"/><circle class="v" cx="66" cy="66" r="56" fill="none" stroke="var(--${tone})" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C*(1-score/100)).toFixed(1)}"/></svg><div class="n"><b>${score}</b><span>Haus-Score</span></div></div>
+    <div><p class="msg">${need===0?"Alles im grünen Bereich.":need===1?"Eine Sache braucht dich.":need+" Dinge brauchen dich."}</p><p>${[over?over+" Wartung"+(over>1?"en":"")+" überfällig":"",nsoon?nsoon+" Kündigungsfrist läuft bald ab":"",soon?soon+" in den nächsten 30 Tagen":""].filter(Boolean).join(" · ")||"Keine Fristen offen."}</p><div class="row"><a class="btn primary" href="#o-tasks">Aufgaben ansehen</a></div></div></section>
+  <div class="kpis">
+    <div class="kpi"><span class="l">Baujahr / Fläche</span><span class="v">${h.built}</span><span class="s">${h.size} m² Wohnfläche</span></div>
+    <div class="kpi"><span class="l">Verträge / Jahr</span><span class="v">${eur(year)}</span><span class="s">${h.contracts.length} Verträge</span></div>
+    <div class="kpi"><span class="l">Stromkreise</span><span class="v">${h.circuits.filter(c=>!c.fi).length}</span><span class="s">in ${new Set(h.circuits.map(c=>c.area)).size} Bereichen</span></div>
+    <div class="kpi"><span class="l">Nächste Abfuhr</span><span class="v" style="font-size:1.4rem">${wd?esc(wd.type):"–"}</span><span class="s">${wd?esc(fmtDay(wd.date)):""}</span></div>
+  </div>
+  <section class="box"><h3>Als Nächstes</h3><div class="list">${ts.slice(0,5).map(({t,s})=>`<div class="item"><span class="dot p-${s.cls}"></span><div><div class="t">${esc(t.title)}</div><div class="d">fällig ${fmtD(s.next)}</div></div><span class="pill p-${s.cls}">${esc(s.txt)}</span></div>`).join("")}</div></section>`;
+};
+V["o-strom"]=()=>{
+  const h=H_();const areas=[...new Set(h.circuits.map(c=>c.area))];
+  return `<h2>Stromkreise</h2>${areas.map(a=>{const rows=h.circuits.filter(c=>c.area===a).sort((x,y)=>(x.fi?0:1)-(y.fi?0:1)||x.no.localeCompare(y.no,"de",{numeric:true}));
+    return `<section class="box"><div class="ghead"><h3>${esc(a)}</h3><span class="muted small">${rows.length} Einträge</span></div><div class="ftbl"><table class="keep"><thead><tr><th class="c-no">Nr.</th><th class="c-rt">Typ</th><th>Stromkreis</th><th class="c-fi">FI</th></tr></thead><tbody>
+    ${rows.map(c=>`<tr class="${c.fi?"isfi":""}"><td class="c-no">${esc(c.no)}</td><td class="c-rt">${esc(c.rating)}</td><td>${c.fi?'<span class="pill p-warn">FI-Schalter</span> ':""}${esc(c.label)}</td><td class="c-fi">${c.fi?"":esc(c.parent||"–")}</td></tr>`).join("")}</tbody></table></div></section>`}).join("")}
+  <section class="box">${circuitForm(true)}</section>`;
+};
+V["o-plans"]=()=>{
+  const h=H_();const kinds=["Grundriss","Elektroplan","Abwasserplan","Leitungsplan","Lageplan","Sonstiges"];
+  return `<h2>Hauspläne</h2>
+  <div class="plangrid">${[...h.plans].sort((x,y)=>kinds.indexOf(x.kind)-kinds.indexOf(y.kind)).map(p=>`<article class="plan"><button type="button" class="pimg" data-plan="${p.id}" aria-label="${esc(p.title)} ansehen">${p.img?`<img src="${esc(p.img)}" alt="">`:planSketch(p.kind)}</button><div class="pbody"><span class="pill p-mute" style="align-self:flex-start">${esc(p.kind)}</span><b>${esc(p.title)}</b>${p.marks.length?`<ul class="marks">${p.marks.map(m=>`<li>${esc(m)}</li>`).join("")}</ul>`:""}</div></article>`).join("")}</div>
+  <section class="box"><h3>Plan hinzufügen</h3><form class="add" id="f-oplan" style="border:0;padding:0"><label style="flex:2 1 220px">Titel<input name="title" required placeholder="z. B. Abwasserplan Keller"></label><label style="flex:1 1 170px">Art<select name="kind">${kinds.map(k=>`<option>${k}</option>`).join("")}</select></label><label style="flex:2 1 220px">Wichtige Stellen (durch Komma)<input name="marks" placeholder="z. B. Revisionsöffnung Waschküche"></label><label style="flex:1 1 100%">Bild<input name="file" type="file" accept="image/*"></label><button class="primary" type="submit">Speichern</button></form></section>`;
+};
+function planSketch(k){
+  const st='fill="none" stroke="currentColor" stroke-width="2"';
+  const body=k==="Abwasserplan"?`<rect x="20" y="20" width="160" height="90" ${st}/><path d="M40 90H150V125" ${st} stroke-dasharray="6 4"/><circle cx="150" cy="128" r="7" ${st}/><path d="M70 90V60M120 90V50" ${st} stroke-dasharray="6 4"/>`
+   :k==="Elektroplan"?`<rect x="20" y="20" width="160" height="100" ${st}/><path d="M40 40h20v20H40zM100 70l-8 14h10l-6 14" ${st}/><path d="M60 50H140V100" ${st} stroke-dasharray="3 3"/>`
+   :k==="Leitungsplan"?`<rect x="20" y="20" width="160" height="100" ${st}/><path d="M30 110H90V40H170" ${st}/><circle cx="90" cy="110" r="5" ${st}/>`
+   :k==="Lageplan"?`<rect x="60" y="40" width="80" height="55" ${st}/><path d="M10 125H190M100 95V125" ${st}/><path d="M20 30l15 10" ${st}/>`
+   :`<rect x="20" y="20" width="160" height="100" ${st}/><path d="M90 20V70H20M90 70H180M130 70V120" ${st}/><path d="M90 45a14 14 0 0 1 14 14" ${st}/>`;
+  return `<svg viewBox="0 0 200 140" aria-hidden="true">${body}</svg>`;
+}
+V["o-tasks"]=()=>{
+  const h=H_();const ts=h.tasks.map(t=>({t,s:tState(t)})).sort((a,b)=>a.s.d-b.s.d);
+  return `<h2>Wartung</h2><section class="box"><div class="list">${ts.map(({t,s})=>{const c=S.crafts.find(x=>x.id===t.craft);return `<div class="item"><span class="dot p-${s.cls}"></span><div><div class="t">${esc(t.title)} <span class="small muted">· ${esc(t.cat)}</span></div><div class="d">alle ${t.months} Monate · fällig ${fmtD(s.next)}${c?" · "+esc(c.company)+" "+esc(c.phone):""}</div></div><div class="row"><span class="pill p-${s.cls}">${esc(s.txt)}</span><button type="button" data-odone="${t.id}">Erledigt</button></div></div>`}).join("")}</div></section>
+  <section class="box"><h3>Aufgabe hinzufügen</h3><form class="add" id="f-otask" style="border:0;padding:0"><label style="flex:2 1 220px">Aufgabe<input name="title" required placeholder="z. B. Dachfenster abdichten"></label><label style="flex:1 1 150px">Bereich<select name="cat">${["Außen","Heizung","Elektrik","Abwasser","Wasser","Sicherheit","Dach","Garten"].map(c=>`<option>${c}</option>`).join("")}</select></label><label style="flex:0 1 120px">Alle … Monate<input name="months" type="number" min="1" value="12"></label><label style="flex:1 1 200px">Handwerker<select name="craft"><option value="">keiner</option>${S.crafts.map(c=>`<option value="${c.id}">${esc(c.trade)}: ${esc(c.company)}</option>`).join("")}</select></label><button class="primary" type="submit">Hinzufügen</button></form></section>`;
+};
+V["o-meter"]=()=>{const h=H_();const sel=h.meters.find(m=>m.id===state.meterId)||h.meters[0];
+  return `<h2>Zähler</h2><section class="box">${meterForms(h.meters)}</section>
+  ${sel?`<section class="box"><div class="row spread"><h3>Verbrauch</h3><div class="seg">${h.meters.map(m=>`<button type="button" data-tm="${m.id}" aria-pressed="${m.id===sel.id}">${esc(m.type)}</button>`).join("")}</div></div>${chart(sel)}</section>`:'<section class="box"><p class="muted" style="margin:0">Noch keine Zähler. Leg oben deinen ersten Zähler an.</p></section>'}`;};
+V["o-docs"]=()=>{const h=H_();const year=h.contracts.reduce((s,c)=>s+c.premium*(PERY[c.pay]||1),0);
+  return `<h2>Verträge</h2><div class="kpis"><div class="kpi"><span class="l">Summe pro Jahr</span><span class="v">${eur(year)}</span><span class="s">${eur(year/12)} im Monat</span></div></div>
+  <section class="box"><div class="tbl"><table><thead><tr><th>Vertrag</th><th>Anbieter</th><th class="num">Beitrag</th><th>Nächste Zahlung</th><th>Kündigen bis</th></tr></thead><tbody>
+  ${h.contracts.map(c=>{const n=noticeBy(c);const nd=n?daysUntil(n):null;const dd=daysUntil(c.due);return `<tr><td><b>${esc(c.kind)}</b></td><td>${esc(c.provider)}<br><span class="small muted mono">${esc(c.no)}</span></td><td class="num">${eur(c.premium)}<br><span class="small muted">${esc(c.pay)}</span></td><td><span class="pill ${dd<=14?"p-bad":dd<=45?"p-warn":"p-ok"}">${fmtD(c.due)}</span></td><td>${n?`<span class="pill ${nd<=30?"p-bad":nd<=90?"p-warn":"p-ok"}">${fmtD(n)}</span>`:"–"}</td></tr>`}).join("")}
+  </tbody></table></div></section><section class="box"><details><summary>Vertrag hinzufügen</summary><form class="add" id="f-contractnew" style="border:0;padding:8px 0 0"><label style="flex:2 1 200px">Vertrag<input name="kind" required placeholder="z. B. Wohngebäudeversicherung"></label><label style="flex:2 1 200px">Anbieter<input name="provider" required></label><label style="flex:1 1 140px">Vertragsnummer<input name="no"></label><label style="flex:0 1 120px">Beitrag €<input name="premium" inputmode="decimal" required></label><label style="flex:0 1 150px">Zahlweise<select name="pay"><option>monatlich</option><option>vierteljährlich</option><option>halbjährlich</option><option>jährlich</option></select></label><label style="flex:0 1 160px">Nächste Zahlung<input name="due" type="date"></label><label style="flex:0 1 160px">Läuft bis<input name="until" type="date"></label><label style="flex:0 1 140px">Kündigungsfrist (Monate)<input name="notice" type="number" min="0" value="3"></label><button class="primary" type="submit">Speichern</button></form></details></section>`;};
+V["o-waste"]=()=>wasteView(true,H_().waste);
+V["o-craft"]=()=>V["v-craft"]();
+V["o-sos"]=()=>V["v-sos"]();
+
+/* ---------- tenant views ---------- */
+V["t-start"]=()=>{
+  const t=me(),u=myUnit();if(!t||!u) return "<p>Kein Zugang.</p>";
+  const cw=cleaningWeeks(6,u.hnr);const mine=cw.flatMap(w=>w.slots.filter(s=>s.unit===u.id).map(s=>({...s,wk:w.wk,kw:w.kw})));const nowS=cw[0]?.slots.find(s=>s.unit===u.id);
+  const wd=wasteDates(2)[0];const myD=S.damages.filter(d=>d.unit===u.id&&d.status!=="erledigt");const unread=S.messages.filter(m=>m.unit===u.id&&m.from==="landlord"&&m.unreadT).length;
+  const incoming=S.cleaning.swaps.filter(s=>s.status==="offen"&&s.to===u.id);
+  const myTasks=(S.assign||[]).filter(a=>a.unit===u.id&&a.status==="offen").sort((a,b)=>a.due.localeCompare(b.due));
+  return `<div><div class="eyebrow">${esc(street())} ${esc(u.hnr)}, ${esc(S.house.city)} · ${esc(short(u))}</div><h2>Hallo ${esc(t.name)}</h2></div>
+  ${incoming.map(s=>`<section class="box callbox"><b>${esc(unitById(s.from)?.name)} fragt:</b> Können wir die Reinigung tauschen? Du übernimmst KW ${weekNo(s.wk)}, dafür übernimmt ${esc(unitById(s.from)?.name)} deine KW ${weekNo(s.wk2)}.<div class="row"><button type="button" class="primary" data-swapok="${s.id}">Annehmen</button><button type="button" data-swapno="${s.id}">Ablehnen</button></div></section>`).join("")}
+  <div class="tiles">
+    ${myTasks.length?`<section class="tile hot"><span class="ti">${icon("check")}</span><b>${myTasks.length===1?"Eine Aufgabe für dich":myTasks.length+" Aufgaben für dich"}</b><span>${esc(myTasks[0].title)}, ${esc(dueTxt(myTasks[0]))}</span><a class="btn primary" href="#t-tasks">Ansehen</a></section>`:""}
+    <section class="tile ${nowS&&!nowS.done&&!myTasks.length?"hot":""}"><span class="ti">${icon("clean")}</span><b>${nowS?(nowS.done?"Reinigung erledigt":"Diese Woche bist du dran"):"Diese Woche frei"}</b><span>${nowS?esc(nowS.area):mine[0]?`Nächstes Mal: KW ${mine[0].kw}, ${esc(mine[0].area)}`:""}</span>${nowS&&!nowS.done?`<button type="button" class="primary" data-cdone="${nowS.key}">Erledigt</button>`:""}</section>
+    <section class="tile"><span class="ti">${icon("waste")}</span><b>${wd?(daysUntil(wd.date)<=1?(daysUntil(wd.date)===0?"Heute":"Morgen")+": "+esc(wd.type):esc(wd.type)+" am "+esc(fmtDay(wd.date))):"Keine Abfuhr"}</b><span>${wd?esc(S.waste.bins.find(b=>b.type===wd.type)?.loc||""):""}</span></section>
+    <section class="tile"><span class="ti">${icon("flat")}</span><b>Deine Miete</b><span>${u.lease?eur(u.lease.cold)+" kalt + "+eur(u.lease.nk)+" Nebenkosten":""}</span><a class="btn" href="#t-flat">Mietvertrag</a></section>
+    <section class="tile"><span class="ti">${icon("damage")}</span><b>${myD.length?myD.length+" Meldung"+(myD.length>1?"en":"")+" offen":"Alles in Ordnung?"}</b><span>${myD[0]?esc(myD[0].title)+": "+esc(myD[0].status):"Melde Schäden mit Foto."}</span><a class="btn" href="#t-dmg">${myD.length?"Meine Meldungen":"Schaden melden"}</a></section>
+  </div>
+  <section class="box"><div class="row spread"><h3>Aushänge im Haus</h3>${unread?`<a class="btn" href="#t-msg">${unread} neue Nachricht${unread>1?"en":""}</a>`:""}</div><div class="list">${S.notices.filter(n=>!n.hnr||n.hnr===u.hnr).map(n=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(n.title)}</div><div class="d">${esc(n.body)}</div></div>${n.date?`<span class="pill p-warn">${esc(fmtD(n.date).slice(0,6))}</span>`:""}</div>`).join("")||'<p class="muted small">Keine Aushänge.</p>'}</div></section>`;
+};
+function tenantReports(u){
+  const a=(S.assign||[]).filter(x=>x.shared&&x.unit===u.id&&x.result).map(x=>({at:x.result.at,title:x.title,text:x.items.map((it,i)=>(x.result.checks[i]==="mangel"?"✕ ":"✓ ")+it).join(" · ")+(x.result.text?` · „${x.result.text}“`:""),from:"Vermieter"}));
+  const r=(S.reports||[]).filter(x=>x.share===u.id||x.share==="h:"+u.hnr).map(x=>({at:x.at,title:x.title,text:x.text,from:"Hausmeister"}));
+  const all=[...a,...r].sort((p,q)=>q.at-p.at);if(!all.length)return "";
+  return `<section class="box"><h3>Berichte für dich</h3><div class="list">${all.map(x=>`<div class="item" style="grid-template-columns:auto minmax(0,1fr)"><span class="docic">${icon("units")}</span><div><div class="t">${esc(x.title)}</div><div class="d">${esc(fmtT(x.at))} · vom ${esc(x.from)}</div><div class="d">${esc(x.text)}</div></div></div>`).join("")}</div></section>`;
+}
+V["t-flat"]=()=>{
+  const u=myUnit();const l=u.lease;const em=S.crafts.filter(c=>c.emergency);
+  return `<div><div class="eyebrow">${esc(street())} ${esc(u.hnr)}, ${esc(S.house.city)}</div><h2>${esc(short(u))}</h2></div>
+  <section class="box"><h3>Mietvertrag</h3>${l?`<div class="pairs"><span>Kaltmiete</span><b>${eur(l.cold)}</b><span>Nebenkosten</span><b>${eur(l.nk)}</b><span>Warmmiete</span><b>${eur(l.cold+l.nk)}</b><span>Kaution</span><b>${eur(l.deposit)}</b><span>Mietbeginn</span><b>${fmtD(l.start)}</b><span>Kündigungsfrist</span><b>${esc(l.notice)}</b></div>`:""}
+    <div class="list">${u.docs.filter(d=>{const my=(u.tenancies||[]).find(t=>t.tenant===S.tenantView);return d.scope!=="tenancy"||!my||d.d>=addDays(my.from,-60)}).map(d=>`<div class="item" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="docic">${icon("units")}</span><div><div class="t">${esc(d.t)}</div><div class="d">${fmtD(d.d)}</div></div>${d.pp?`<button type="button" data-ppopen="${d.pp}">Öffnen</button>`:`<button type="button" data-file="${esc(d.file||"")}">Öffnen</button>`}</div>`).join("")}</div>
+    <p class="small muted" style="margin:0">Nur zum Lesen. Änderungen am Vertrag laufen über deinen Vermieter.</p></section>
+  ${tenantReports(u)}
+  <section class="box"><h3>Wohnungsakte</h3>${lifeHtml(u,true)}</section>
+  <section class="box"><h3>Sicherungen deiner Wohnung</h3><div class="ftbl"><table class="keep"><thead><tr><th class="c-no">Nr.</th><th class="c-rt">Typ</th><th>Stromkreis</th></tr></thead><tbody>${u.circuits.map(c=>`<tr class="${c.fi?"isfi":""}"><td class="c-no">${esc(c.no)}</td><td class="c-rt">${esc(c.rating)}</td><td>${c.fi?'<span class="pill p-warn">FI-Schalter</span> ':""}${esc(c.label)}</td></tr>`).join("")}</tbody></table></div>
+    <p class="small muted" style="margin:0">Der Sicherungskasten ist im Flur neben der Wohnungstür.</p></section>
+  <section class="box"><h3>Ausstattung</h3><div class="list">${u.devices.map(d=>`<div class="item" style="grid-template-columns:minmax(0,1fr)"><div><div class="t">${esc(d.name)}</div><div class="d">${esc(d.info)}</div></div></div>`).join("")}</div></section>
+  <section class="box sosbox"><h3>Notfall</h3><div class="sosgrid">${S.emerg.general.map(g=>`<div class="sos"><span>${esc(g.label)}</span>${tel(g.phone)}</div>`).join("")}</div>
+    <div class="list">${S.emerg.utilities.filter(u=>u.tenant).map(u=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">Störung ${esc(u.kind)}</div><div class="d">${esc(u.org)}</div></div>${tel(u.phone)}</div>`).join("")}
+    ${em.filter(c=>S.emerg.tenantCraft[c.id]).map(c=>{const a=S.emerg.avail[c.id];return `<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(c.trade)}</div><div class="d">${esc(c.company)}${a?" · "+(a.now?"jetzt erreichbar":"nicht erreichbar, "+esc(a.until)):""}</div></div>${tel(c.emergency)}</div>`}).join("")}</div>
+    <div class="steps2">${S.emerg.steps.map(st=>`<details><summary><b>${esc(st.t)}</b></summary><p>${esc(st.d)}</p></details>`).join("")}</div></section>`;
+};
+V["t-meter"]=()=>{
+  const u=myUnit();const sel=u.meters.find(m=>m.id===state.meterId)||u.meters[0];const sc=state.mscan;
+  return `<h2>Zählerstand</h2>
+  <section class="box scan"><label class="drop" for="m-photo">${icon("meter")}<b>Zähler fotografieren</b><span class="small muted">Foto zur Dokumentation. Den Stand trägst du unten ein.</span></label>
+    <input type="file" id="m-photo" accept="image/*" hidden>
+    ${sc&&sc.preview?`<div class="thumbs"><img src="${esc(sc.preview)}" alt="Zählerfoto"></div>`:""}
+    <div class="row"><span class="small" role="status">${sc?sc.msg||"":""}</span></div>
+    ${sc&&sc.ready?meterConfirm(u,sc):""}
+    <details open><summary class="small">Stand eintragen</summary><form class="add" id="f-mread"><label>Zähler<select name="m">${u.meters.map(m=>`<option value="${m.id}">${esc(m.type)} · ${esc(m.no)}</option>`).join("")}</select></label><label>Stand<input name="v" type="number" step="0.1" required></label><button class="primary" type="submit">Übernehmen</button></form></details>
+  </section>
+  ${sel?`<section class="box"><div class="row spread"><h3>Verbrauch</h3><div class="seg">${u.meters.map(m=>`<button type="button" data-tm="${m.id}" aria-pressed="${m.id===sel.id}">${esc(m.type)}</button>`).join("")}</div></div>${chart(sel)}</section>`:'<section class="box"><p class="muted" style="margin:0">Dein Vermieter hat noch keine Zähler eingetragen.</p></section>'}`;
+};
+function meterConfirm(u,sc){
+  const m=u.meters.find(x=>x.id===sc.meter);const last=m?m.readings.at(-1):null;
+  let warn="";
+  if(!m) warn="Die Zählernummer passt zu keinem Zähler deiner Wohnung. Bitte wähle den Zähler aus.";
+  else if(last&&sc.value<last.v) warn=`Der Stand ist kleiner als der letzte (${num(last.v,1)}). Bitte prüfen.`;
+  else if(last&&m.readings.length>1){const p=m.readings.at(-2);const perDay=(last.v-p.v)/Math.max(1,(D(last.d)-D(p.d))/864e5);const days=Math.max(1,(D(today())-D(last.d))/864e5);if(sc.value-last.v>perDay*days*3+1) warn="Der Verbrauch seit der letzten Ablesung ist ungewöhnlich hoch. Bitte prüfen.";}
+  return `<div class="review"><div class="pairs"><span>Erkannt</span><b>${esc(sc.type||"Zähler")}</b><span>Zählernummer</span><b class="mono">${esc(sc.no||"–")}</b><span>Wohnung</span><b>${esc(u.name)} · ${esc(me().name)}</b><span>Datum</span><b>${fmtD(today())}</b></div>
+    <div class="fields"><label>Zähler<select id="mc-m">${u.meters.map(x=>`<option value="${x.id}" ${x.id===sc.meter?"selected":""}>${esc(x.type)} · ${esc(x.no)}</option>`).join("")}</select></label><label>Stand<input id="mc-v" type="number" step="0.1" value="${esc(sc.value)}"></label></div>
+    ${warn?`<div class="callout warnc">${esc(warn)}</div>`:""}
+    <div class="row"><button type="button" class="primary" id="mc-ok">Stand übernehmen</button><button type="button" id="mc-no">Verwerfen</button></div></div>`;
+}
+const isOpenD=d=>d.status!=="erledigt";
+V["t-dmg"]=()=>{
+  const u=myUnit();const mine=S.damages.filter(d=>d.unit===u.id).sort((a,b)=>isOpenD(b)-isOpenD(a)||b.at-a.at);
+  const oid=onlyFor("t-dmg");const one=oid&&mine.find(d=>d.id===oid);
+  if(one){const d=one;const cr=d.craft==="janitor"?"Hausmeister "+S.janitor.name:S.crafts.find(c=>c.id===d.craft)?.company;const from=d.fromTask&&S.assign.find(x=>x.id===d.fromTask);
+    return `${backBar("Alle Meldungen")}<div><div class="eyebrow">Meldung vom ${esc(fmtT(d.at))}</div><h2>${esc(d.title)}</h2></div>
+    <section class="box"><div class="row" style="gap:8px"><span class="pill ${statusCls(d.status)}">${esc(d.status)}</span><span class="pill ${d.urgency==="dringend"?"p-bad":"p-mute"}">${esc(d.urgency)}</span><span class="pill p-mute">${esc(d.area)}</span></div>
+      <ol class="steps">${STATUSES.map(st=>{const hit=d.log.find(l=>l.s===st);return `<li class="${hit?"on":""}"><span></span><b>${esc(st)}</b><em>${hit?esc(fmtT(hit.at)):""}</em></li>`}).join("")}</ol>
+      ${d.desc?`<p style="margin:0">${esc(d.desc)}</p>`:""}
+      ${d.photo?`<button type="button" class="dphoto" data-photo="${d.id}"><img src="${esc(d.photo)}" alt="Foto vom Schaden"></button>`:""}
+      ${cr?`<div class="callout">Kümmert sich: <b>${esc(cr)}</b></div>`:isOpenD(d)?'<p class="small muted" style="margin:0">Dein Vermieter hat die Meldung erhalten und entscheidet, wer sich kümmert.</p>':""}
+      ${d.jreport?`<div class="result"><div class="small muted">Bericht vom Hausmeister · ${esc(fmtT(d.jreport.at))}</div><p style="margin:0">${esc(d.jreport.text)}</p></div>`:""}
+      ${from?`<div class="linked prev"><span class="lbl">Entstanden aus deiner Aufgabe</span><b>${esc(from.title)}</b></div>`:""}
+      <div class="row"><a class="btn" href="#t-msg">Nachricht an Vermieter</a></div></section>`;}
+  const f=state.tdf||"alle";const cnt={offen:mine.filter(d=>d.status==="gemeldet").length,arbeit:mine.filter(d=>isOpenD(d)&&d.status!=="gemeldet").length,erledigt:mine.filter(d=>!isOpenD(d)).length};
+  const list=mine.filter(d=>f==="alle"||(f==="offen"&&d.status==="gemeldet")||(f==="arbeit"&&isOpenD(d)&&d.status!=="gemeldet")||(f==="erledigt"&&!isOpenD(d)));
+  return `<div class="row spread"><h2>Meldungen</h2><button type="button" class="primary" id="td-new">${state.tdNew?"Abbrechen":"+ Neue Meldung"}</button></div>
+  ${state.tdNew?`<section class="box"><h3>Schaden oder Mangel melden</h3><form class="add" id="f-dmg" style="border:0;padding:0">
+    <label style="flex:1 1 100%">Was ist kaputt?<input name="title" required placeholder="z. B. Heizung im Bad wird nicht warm"></label>
+    <label style="flex:1 1 180px">Wo?<select name="area">${Object.keys(AREA_TRADE).map(a=>`<option>${a}</option>`).join("")}</select></label>
+    <label style="flex:1 1 180px">Wie dringend?<select name="urgency"><option value="normal">normal</option><option value="dringend">dringend (z. B. Wasser läuft aus)</option></select></label>
+    <label style="flex:1 1 100%">Beschreibung<textarea name="desc" rows="3" placeholder="Seit wann? Was hast du schon versucht?"></textarea></label>
+    <label style="flex:1 1 100%">Foto (optional)<input name="photo" type="file" accept="image/*"></label>
+    <button class="primary" type="submit">Meldung senden</button></form></section>`:""}
+  <div class="kpis k3">
+    <button type="button" class="kpi kbtn" data-tdf="offen" aria-pressed="${f==="offen"}"><span class="l">Gemeldet</span><span class="v ${cnt.offen?"bad":""}">${cnt.offen}</span><span class="s">wartet auf Vermieter</span></button>
+    <button type="button" class="kpi kbtn" data-tdf="arbeit" aria-pressed="${f==="arbeit"}"><span class="l">In Bearbeitung</span><span class="v ${cnt.arbeit?"warn":""}">${cnt.arbeit}</span><span class="s">jemand kümmert sich</span></button>
+    <button type="button" class="kpi kbtn" data-tdf="erledigt" aria-pressed="${f==="erledigt"}"><span class="l">Erledigt</span><span class="v ok">${cnt.erledigt}</span><span class="s">behoben</span></button>
+  </div>
+  <section class="box"><div class="row spread"><h3>${f==="alle"?"Alle meine Meldungen":f==="offen"?"Gemeldet":f==="arbeit"?"In Bearbeitung":"Erledigt"} (${list.length})</h3>${f!=="alle"?'<button type="button" class="mini" data-tdf="alle">Alle zeigen</button>':""}</div>
+    <div class="slist">${list.map(d=>`<button type="button" class="srow" data-open="t-dmg|${d.id}"><span class="dot ${statusCls(d.status)}"></span><span class="sm"><b>${esc(d.title)}</b><span>${esc(fmtD(iso(new Date(d.at))))} · ${esc(d.area)}${d.fromTask?" · aus Aufgabe":""}</span></span><span class="pill ${statusCls(d.status)}">${esc(d.status)}</span><span class="go">›</span></button>`).join("")||'<p class="muted" style="margin:0">Keine Meldungen. Wenn etwas kaputt ist: „+ Neue Meldung“.</p>'}</div></section>`;
+};
+V["t-msg"]=()=>{const u=myUnit();S.messages.forEach(m=>{if(m.unit===u.id&&m.from==="landlord")m.unreadT=false});return `<h2>Nachrichten</h2><section class="box"><h3>Mit deinem Vermieter</h3>${chatHtml(u.id,"tenant")}</section>`;};
+V["t-house"]=()=>{
+  const u=myUnit();const weeks=cleaningWeeks(8,u.hnr);
+  return `<h2>Haus</h2>
+  <section class="box"><h3>Reinigungsplan</h3><div class="ftbl"><table class="keep cleantbl"><thead><tr><th class="c-kw">KW</th>${S.cleaning.areas.map(a=>`<th>${esc(a)}</th>`).join("")}</tr></thead><tbody>
+  ${weeks.map(w=>`<tr>${`<td class="c-kw">${w.kw}</td>`}${w.slots.map(s=>`<td class="${s.unit===u.id?"mine":""}"><span class="who">${s.unit===u.id?"Du":esc(short(unitById(s.unit)))}</span>${s.done?' <span class="pill p-ok">✓</span>':""}${s.unit===u.id&&!s.done?`<button type="button" class="mini" data-swap="${s.key}">Tauschen</button>`:""}</td>`).join("")}</tr>`).join("")}
+  </tbody></table></div><p class="small muted" style="margin:0">Tauschen: Dein Nachbar bekommt eine Anfrage und bestätigt in der App.</p></section>
+  ${wasteView(false)}`;
+};
+V["mehr"]=()=>{const all=NAV[S.role];return `<h2>Mehr</h2><section class="box">${accountHtml()}</section><section class="box"><div class="row spread"><h3>Schriftgröße</h3>${sizeCtl()}</div></section><nav class="more">${all.slice(4).map(([k,l,i])=>`<a href="#${k}"><span class="ic">${icon(i)}</span>${l}<span class="chev" aria-hidden="true">›</span></a>`).join("")}</nav>${S.demo?'<button type="button" id="reset-m">Demo zurücksetzen</button>':""}`;};
+
+/* ---------------- render & wire ---------------- */
+function render(){
+  const authEl=$("#auth");const appEl=document.querySelector(".app");
+  if(!S.session||S.session.onboarding){authEl.hidden=false;appEl.hidden=true;$("#tabbar").hidden=true;if(S.session?.onboarding){authEl.innerHTML=onboardHtml();wireOnboard();}else{authEl.innerHTML=authHtml();wireAuth();}return;}
+  document.querySelector(".banner").hidden=!S.demo;$("#reset-side").hidden=!S.demo;
+  authEl.hidden=true;appEl.hidden=false;$("#tabbar").hidden=false;
+  $("#acct-side").innerHTML=accountHtml();$("#acct-m").textContent=initials(S.session.name);
+  if(S.session.role==="tenant"&&!(tenantById(S.session.tenantId)?.active)){S.session=null;save();render();toast("Dein Zugang wurde beendet.");return;}
+  if(S.role==="tenant"&&!(me()&&me().active)){const t=S.tenants.find(x=>x.active);if(t)S.tenantView=t.id;else S.role="landlord";}
+  const r=route();const nav=NAV[S.role];
+  $("#nav").innerHTML=nav.map(([k,l,i])=>{const b=k==="v-msg"?S.messages.filter(m=>m.unread&&m.from==="tenant").length:k==="v-dmg"?S.damages.filter(d=>d.status==="gemeldet").length:k==="t-msg"?S.messages.filter(m=>m.unit===myUnit()?.id&&m.from==="landlord"&&m.unreadT).length:k==="t-tasks"?(S.assign||[]).filter(a=>a.unit===myUnit()?.id&&a.status==="offen").length:k==="v-tasks"?(S.assign||[]).filter(a=>a.status==="erledigt"&&!a.seen).length:k==="h-tasks"?jOpen().length:0;return `<a href="#${k}" ${k===r?'aria-current="page"':""}>${icon(i)}<span style="flex:1">${l}</span>${b?`<span class="badge">${b}</span>`:""}</a>`}).join("");
+  const tabs=[...nav.slice(0,4),["mehr","Mehr","more"]];const tr=tabs.some(t=>t[0]===r)?r:"mehr";
+  $("#tabbar").innerHTML=tabs.map(([k,l,i])=>`<a href="#${k}" ${k===tr?'aria-current="page"':""}>${icon(i)}<span>${({"Meldungen":"Meldungen","Meine Wohnung":"Wohnung","Offene Aufgaben":"Aufgaben"})[l]||l}</span></a>`).join("");
+  $("#view").innerHTML=`<div style="display:flex;flex-direction:column;gap:18px">${V[r]()}</div>`;
+  document.querySelectorAll("#view table:not(.keep)").forEach(t=>{const hs=[...t.querySelectorAll("thead th")].map(h=>h.textContent.trim());t.classList.add("rs");t.querySelectorAll("tbody tr").forEach(tr=>[...tr.children].forEach((td,i)=>{td.setAttribute("data-label",hs[i]||"");td.innerHTML=`<span class="cv">${td.innerHTML}</span>`;}));});
+  if(S.role!==S.session.role||(S.session.role==="tenant"&&S.tenantView!==S.session.tenantId)){$("#view").insertAdjacentHTML("afterbegin",`<div class="prevnote" style="margin-bottom:12px">Vorschau: So sieht es ${esc(S.role==="tenant"?me()?.name:ROLE_LABEL[S.role])} <button type="button" class="mini" data-endprev>Vorschau beenden</button></div>`);}
+  wire();
+  if(state.focus){const id=state.focus;state.focus=null;const el=document.querySelector(`[data-aform="${id}"],[data-dform="${id}"],[data-status="${id}"],[data-focus="${id}"]`);const box=el&&el.closest(".box");if(box){box.classList.add("flash");box.scrollIntoView({block:"center"});setTimeout(()=>box.classList.remove("flash"),2200);}}
+}
+function fd(f){return Object.fromEntries(new FormData(f).entries())}
+function on(sel,ev,fn){document.querySelectorAll(sel).forEach(el=>el.addEventListener(ev,e=>fn(e,el)));}
+function setRole(v){ if(v==="landlord"||v==="owner"||v==="janitor"){S.role=v;} else {S.role="tenant";S.tenantView=v;} state.unit=null;state.mscan=null;save(); location.hash=""; render(); scrollTo(0,0); }
+function wire(){
+  wirePP();wireExtra();
+  on("[data-unit]","click",(e,b)=>{state.unit=b.dataset.unit;state.unitTab="akte";state.lf="";render();});
+  on("#back","click",()=>{state.unit=null;render();});
+  on("[data-utab]","click",(e,b)=>{state.unitTab=b.dataset.utab;render();});
+  on("[data-as]","click",(e,b)=>{toast("Ansicht gewechselt: Mieter");setRole(b.dataset.as);});
+  on("#revoke","click",()=>{const u=unitById(state.unit);const t=tenantOf(u);change(()=>{t.active=false;const tc=(u.tenancies||[]).find(x=>x.tenant===t.id&&!x.to);if(tc){tc.to=today();tc.lease=u.lease?{cold:u.lease.cold,nk:u.lease.nk}:null;}S.unitLog.unshift({id:uid(),unit:u.id,date:today(),kind:"Übergabe",title:`Auszug ${t.name}`,text:"Zugang beendet. Daten der Wohnung bleiben in der Lebensakte.",by:"Vermieter"});u.tenant=null;u.lease=null;});toast(`Zugang für ${t.name} entzogen. Die Wohnungsakte bleibt erhalten.`);});
+  on("#f-invite","submit",(e,f)=>{e.preventDefault();const d=fd(f);const u=unitById(state.unit);const code="HW-"+Math.random().toString(36).slice(2,6).toUpperCase();const t={id:"t"+uid(),name:d.name,email:d.email,unit:u.id,code,active:true};
+    change(()=>{S.tenants.push(t);u.tenant=t.id;u.lease={cold:620,nk:190,deposit:1860,start:today(),notice:"3 Monate",type:"Standard",next:"",nextText:""};u.tenancies=u.tenancies||[];u.tenancies.push({tenant:t.id,name:t.name,from:today(),to:""});S.unitLog.unshift({id:uid(),unit:u.id,date:today(),kind:"Übergabe",title:`Einzug ${t.name}`,text:"Zugang eingerichtet.",by:"Vermieter"});u.docs.push({t:"Mietvertrag",d:today(),scope:"tenancy"});});toast(`Einladung an ${d.email} verschickt. Code ${code}.`);});
+  on("[data-chart]","click",(e,b)=>{const [u,m]=b.dataset.chart.split("|");state.meterId=m;location.hash="v-meter";});
+  on("[data-msel]","click",(e,b)=>{state.meterId=b.dataset.msel;render();$("#chartbox")?.scrollIntoView({behavior:"smooth"});});
+  on("[data-tm]","click",(e,b)=>{state.meterId=b.dataset.tm;render();});
+  on("#f-notice","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>S.notices.unshift({id:uid(),title:d.title,body:d.body,date:d.date||"",hnr:d.hnr||"",at:Date.now()}));toast(`Aushang an ${occupied(d.hnr||undefined).length} Wohnungen gesendet.`);});
+  on("[data-chat]","click",(e,b)=>{state.chat=b.dataset.chat;render();});
+  on("#f-chat","submit",(e,f)=>{e.preventDefault();const t=new FormData(f).get("text").trim();if(!t)return;const side=f.dataset.side;change(()=>S.messages.push({id:uid(),unit:f.dataset.unit,from:side,text:t,at:Date.now(),unread:side==="tenant",unreadT:side==="landlord"}));const c=document.querySelector(".chat");if(c)c.scrollTop=c.scrollHeight;});
+  const c=document.querySelector(".chat");if(c)c.scrollTop=c.scrollHeight;
+  on("[data-status]","change",(e,s)=>{const d=S.damages.find(x=>x.id===s.dataset.status);change(()=>{d.status=s.value;if(!d.log.find(l=>l.s===s.value))d.log.push({s:s.value,at:Date.now()});});toast("Status geändert. Der Mieter sieht ihn sofort.");});
+  on("[data-craft]","change",(e,s)=>{const d=S.damages.find(x=>x.id===s.dataset.craft);change(()=>{d.craft=s.value;if(s.value&&d.status!=="erledigt"){d.status=s.value==="janitor"?"in Bearbeitung":"Handwerker beauftragt";if(!d.log.find(l=>l.s===d.status))d.log.push({s:d.status,at:Date.now()});}});});
+  on("[data-photo]","click",(e,b)=>{const d=S.damages.find(x=>x.id===b.dataset.photo);$("#viewer-img").src=d.photo;$("#viewer-t").textContent=d.title;$("#viewer").hidden=false;});
+  on("#f-clean","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>{S.cleaning.areas=d.areas.split(",").map(s=>s.trim()).filter(Boolean);S.cleaning.rhythm=Number(d.rhythm)||1;S.cleaning.overrides={};S.cleaning.done={};});toast("Reinigungsplan neu verteilt.");});
+  on("[data-cdone]","click",(e,b)=>{change(()=>S.cleaning.done[b.dataset.cdone]=true);toast("Danke! Als erledigt markiert.");});
+  on("[data-swap]","click",(e,b)=>{const u=myUnit();const weeks=cleaningWeeks(8,u.hnr);const [wk,ai]=b.dataset.swap.split("|");
+    const other=weeks.flatMap(w=>w.slots.map(s=>({...s,wk:w.wk}))).find(s=>s.unit!==u.id&&s.key.split("|")[1]===ai&&s.wk!==wk&&!s.done);
+    if(!other){toast("Gerade kein Tausch möglich.");return;}
+    change(()=>S.cleaning.swaps.push({id:uid(),from:u.id,to:other.unit,wk:other.wk,wk2:wk,ai,status:"offen"}));toast(`Anfrage an ${unitById(other.unit).name} gesendet (KW ${weekNo(other.wk)}).`);});
+  on("[data-swapok]","click",(e,b)=>{const s=S.cleaning.swaps.find(x=>x.id===b.dataset.swapok);change(()=>{const hh=unitById(s.from).hnr;S.cleaning.overrides[s.wk+"|"+s.ai+"|"+hh]=s.from;S.cleaning.overrides[s.wk2+"|"+s.ai+"|"+hh]=s.to;s.status="angenommen";});toast("Getauscht. Der Plan ist aktualisiert.");});
+  on("[data-swapno]","click",(e,b)=>{const s=S.cleaning.swaps.find(x=>x.id===b.dataset.swapno);change(()=>s.status="abgelehnt");});
+  on("#f-craft","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>S.crafts.push({id:uid(),...d}));toast("Handwerker gespeichert.");});
+  on("[data-delc]","click",(e,b)=>{const before=JSON.stringify(S.crafts);change(()=>S.crafts=S.crafts.filter(c=>c.id!==b.dataset.delc));toast("Gelöscht.",()=>{S.crafts=JSON.parse(before);save();render();});});
+  on("#req-read","click",()=>{change(()=>S.notices.unshift({id:uid(),title:"Bitte Zählerstände melden",body:"Bitte fotografiert bis Ende der Woche eure Zähler in der App. Danke!",date:addDays(today(),5),at:Date.now()}));toast(`Anfrage an ${occupied().length} Wohnungen gesendet.`);});
+  on("#td-new","click",()=>{state.tdNew=!state.tdNew;render();});
+  on("[data-tdf]","click",(e,b)=>{state.tdf=state.tdf===b.dataset.tdf?"alle":b.dataset.tdf;render();});
+  on("#f-dmg","submit",async(e,f)=>{e.preventDefault();const d=fd(f);const file=f.querySelector("[name=photo]").files[0];let photo="";
+    if(file){const b=await shrink(file,1200);photo=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b);});}
+    change(()=>{S.damages.unshift({id:uid(),unit:myUnit().id,title:d.title,desc:d.desc||"",area:d.area,urgency:d.urgency,status:"gemeldet",at:Date.now(),craft:"",photo,log:[{s:"gemeldet",at:Date.now()}]});state.tdNew=false;state.tdf="alle";});toast("Gemeldet. Dein Vermieter wurde benachrichtigt.");});
+  on("#f-mread","submit",(e,f)=>{e.preventDefault();const d=fd(f);const m=myUnit().meters.find(x=>x.id===d.m);change(()=>m.readings.push({d:today(),v:Number(d.v),by:me().name+" (von Hand)"}));toast("Zählerstand gespeichert.");});
+  on("#m-photo","change",async(e,inp)=>{const file=inp.files[0];if(!file)return;const blob=await shrink(file,1600);state.mscan={preview:URL.createObjectURL(blob),msg:"Lese den Zähler…"};render();
+    const s=await getSample();let lim=null;try{lim=s&&await s.limits();}catch(err){}
+    if(!s||!lim?.images){state.mscan.msg="Automatisches Lesen kommt bald. Trag den Stand unten von Hand ein.";render();return;}
+    try{const u=myUnit();const r=await s.json(`Auf dem Foto ist ein Verbrauchszähler (Strom, Wasser, Gas oder Wärme). Antworte NUR mit JSON: {"art": "Strom"|"Wasser kalt"|"Wasser warm"|"Gas"|"Wärme"|"unbekannt", "zaehlernummer": string (wie aufgedruckt, sonst ""), "stand": Zahl (nur die Vorkommastellen plus Nachkommastelle, falls rot oder abgesetzt erkennbar), "einheit": string}. Erfinde nichts.`,{images:[blob],modelTier:"default"});
+      const norm=x=>String(x||"").replace(/[\s\-]/g,"").toLowerCase();const m=u.meters.find(x=>norm(x.no)===norm(r.zaehlernummer))||u.meters.find(x=>x.type.split(" ")[0]===String(r.art).split(" ")[0]);
+      state.mscan={...state.mscan,ready:true,type:r.art,no:r.zaehlernummer,value:Number(r.stand)||0,meter:m?.id||"",msg:"Erkannt. Bitte kurz prüfen:"};}
+    catch(err){state.mscan.msg="Das Foto konnte nicht gelesen werden. Versuch es näher und ohne Spiegelung, oder trag den Stand von Hand ein.";}
+    render();});
+  on("#mc-ok","click",()=>{const u=myUnit();const m=u.meters.find(x=>x.id===$("#mc-m").value);const v=Number($("#mc-v").value);if(!m||!v)return;change(()=>{m.readings.push({d:today(),v,by:me().name+" (Foto)"});state.meterId=m.id;state.mscan=null;});toast("Zählerstand übernommen. Dein Vermieter sieht ihn sofort.");});
+  on("#mc-no","click",()=>{state.mscan=null;render();});
+  on("[data-odone]","click",(e,b)=>{change(()=>{const t=H_().tasks.find(x=>x.id===b.dataset.odone);t.last=today();});toast("Erledigt. Nächster Termin ist eingetragen.");});
+  on("#f-otask","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>H_().tasks.push({id:uid(),title:d.title,cat:d.cat,months:Number(d.months)||12,last:today(),craft:d.craft}));toast("Aufgabe angelegt.");});
+  on("#f-oplan","submit",async(e,f)=>{e.preventDefault();const d=fd(f);const file=f.querySelector("[name=file]").files[0];let img="";
+    if(file){const b=await shrink(file,1000);img=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b);});}
+    change(()=>H_().plans.push({id:uid(),title:d.title,kind:d.kind,marks:String(d.marks||"").split(",").map(x=>x.trim()).filter(Boolean),img}));toast("Plan gespeichert.");});
+  on("[data-plan]","click",(e,b)=>{const p=H_().plans.find(x=>x.id===b.dataset.plan);if(p&&p.img){$("#viewer-img").src=p.img;$("#viewer-t").textContent=p.title;$("#viewer").hidden=false;}else toast("Beispielplan. Lade dein eigenes Bild hoch, dann öffnet es sich groß.");});
+  
+  const curW=()=>S.role==="owner"?H_().waste:S.waste;
+  on("[data-wprov]","click",(e,b)=>{state.wprov=b.dataset.wprov;render();});
+  on("#w-edit","click",()=>{state.wedit=true;state.wprov=curW().source.provider;render();});
+  on("#w-cancel","click",()=>{state.wedit=false;state.wprov=null;render();});
+  on("#w-off","click",()=>{const W=curW();const before=W.source;change(()=>{W.source=null;if(!W.rules)W.rules=[{type:W.bins[0].type,wd:3,every:2,off:0}];});toast("Abfuhrkalender getrennt.",()=>{W.source=before;save();render();});});
+  on("#w-sync","click",()=>{toast("Im Prototyp nicht live. Die Termine wurden einmalig am 28.11.2026 abgerufen, in der echten App holt der Server sie täglich.");});
+  on("[data-wmap]","change",(e,sel)=>{change(()=>{curW().source.map[sel.dataset.wmap]=sel.value;remapWaste(curW());});});
+  on("#f-wsrc","submit",async(e,f)=>{e.preventDefault();const d=fd(f);const btn=f.querySelector("button.primary");btn.disabled=true;btn.textContent="Verbinde…";
+    await new Promise(r=>setTimeout(r,900));
+    const W=curW();const names={"Restmüll":"Restabfall 14-tägl.","Bio":"Bioabfall","Papier":"Altpapier / PPK","Gelbe Tonne":"Leichtverpackungen (LVP)","Gelber Sack":"Leichtverpackungen (LVP)"};
+    const map={};W.bins.forEach(b=>map[names[b.type]||b.type]=b.type);map["Schadstoffmobil"]="ignorieren";
+    change(()=>{W.source={provider:state.wprov||"abfallio",...d,map,last:Date.now()};state.wedit=false;state.wprov=null;});
+    toast(`Verbunden. ${wasteDates(8,W).length} Termine für die nächsten 8 Wochen geladen.`);});
+  on("#sos-sync","click",()=>{change(()=>{S.emerg.last=Date.now();const a=S.emerg.avail.c3;if(a&&!a.now){a.now=true;a.until="bis 20:00";a.upd=Date.now();S.emerg.changes.unshift({at:Date.now(),text:"Sanitär Krüger: wieder erreichbar bis 20:00"});}});toast("Abgleich simuliert. In der echten App prüft der Server die Nummern regelmäßig.");});
+  on("[data-uvis]","change",(e,c)=>{change(()=>S.emerg.utilities.find(u=>u.id===c.dataset.uvis).tenant=c.checked);toast(c.checked?"Für Mieter sichtbar.":"Für Mieter ausgeblendet.");});
+  on("[data-cvis]","change",(e,c)=>{change(()=>S.emerg.tenantCraft[c.dataset.cvis]=c.checked);toast(c.checked?"Für Mieter sichtbar.":"Für Mieter ausgeblendet.");});
+  on("[data-share]","click",(e,b)=>{const [k,id]=b.dataset.share.split(":");
+    if(k==="a"){const a=S.assign.find(x=>x.id===id);change(()=>a.shared=true);toast(`Bericht an ${tenantOf(unitById(a.unit))?.name} gesendet.`);}
+    else{const x=S.reports.find(r=>r.id===id);const to=$("#share-to").value;change(()=>x.share=to);toast(to.startsWith("h:")?`Bericht an alle Mieter in Nr. ${to.slice(2)} gesendet.`:`Bericht an ${tenantOf(unitById(to))?.name} gesendet.`);}});
+  on("#f-newt","submit",(e,f)=>{e.preventDefault();const d=fd(f);const u=unitById(d.unit);const code=newCode("HW");const t={id:"t"+uid(),name:d.name.trim(),email:d.email,phone:d.phone||"",unit:u.id,code,active:true};
+    change(()=>{S.tenants.push(t);u.tenant=t.id;u.lease={cold:Number(d.cold),nk:Number(d.nk),deposit:Number(d.deposit)||Number(d.cold)*3,start:d.from,notice:d.notice,type:"Standard",next:"",nextText:""};u.tenancies=u.tenancies||[];u.tenancies.push({tenant:t.id,name:t.name,from:d.from,to:""});
+      S.unitLog.unshift({id:uid(),unit:u.id,date:d.from,kind:"Übergabe",title:`Einzug ${t.name}`,text:"Mieter angelegt, Zugang eingerichtet.",by:"Vermieter"});u.docs.push({t:"Mietvertrag",d:d.from,scope:"tenancy"});state.only={page:"v-tenants",id:t.id};});
+    toast(`${t.name} angelegt. Schick jetzt die Einladung.`);});
+  on("#f-editt","submit",(e,f)=>{e.preventDefault();const d=fd(f);const t=S.tenants.find(x=>x.id===f.dataset.id);const u=unitById(t.unit);const old=t.name;
+    change(()=>{t.name=d.name.trim();t.email=d.email;t.phone=d.phone;(u?.tenancies||[]).forEach(x=>{if(x.tenant===t.id)x.name=t.name;});state.only={page:"v-tenants",id:t.id};});toast("Gespeichert.");});
+  on("[data-resend]","click",(e,b)=>mailInvite(tenantById(b.dataset.resend)));
+  on("[data-unit-open]","click",(e,b)=>{if(!b.dataset.unitOpen)return;state.unit=b.dataset.unitOpen;state.unitTab="akte";location.hash="v-units";});
+  on("[data-tout]","click",(e,b)=>{state.tout=b.dataset.tout;state.tdel=null;render();});
+  on("[data-tdel]","click",(e,b)=>{state.tdel=b.dataset.tdel;state.tout=null;render();});
+  on("[data-tcancel]","click",()=>{state.tdel=null;state.tout=null;render();});
+  on("#f-out","submit",(e,f)=>{e.preventDefault();const t=S.tenants.find(x=>x.id===f.dataset.id);change(()=>{endTenancy(t,new FormData(f).get("date"));state.tout=null;state.only={page:"v-tenants",id:t.id};});toast(`Auszug für ${t.name} eingetragen. Die Wohnung ist frei.`);});
+  on("[data-tdelok]","click",(e,b)=>{const t=S.tenants.find(x=>x.id===b.dataset.tdelok);const name=t.name;change(()=>{deleteTenant(t);state.tdel=null;state.only=null;});toast(`${name} gelöscht. Die Lebensakte der Wohnung bleibt ohne Namen erhalten.`);});
+  const tq=$("#tq");if(tq){const ap=()=>{const q=tq.value.trim().toLowerCase();state.tq=tq.value;document.querySelectorAll(".trow").forEach(r=>r.hidden=!!q&&!r.dataset.q.includes(q));document.querySelectorAll("[data-hsec]").forEach(sec=>sec.hidden=!!q&&![...sec.querySelectorAll(".trow")].some(r=>!r.hidden));};tq.addEventListener("input",ap);ap();}
+  on("[data-newfor]","click",(e,b)=>{state.newfor=b.dataset.newfor;state.only={page:"v-tenants",id:"__new"};render();scrollTo(0,0);});
+  on("[data-life]","click",(e,el)=>{if(el.dataset.life)openLife(el.dataset.life,el.dataset.before==="1");});
+  on("[data-life]","keydown",(e,el)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();el.click();}});
+  on("[data-lf]","click",(e,b)=>{state.lf=b.dataset.lf;render();});
+  on("[data-openrep]","click",(e,b)=>{state.vt="berichte";state.rep=b.dataset.openrep;location.hash="v-tasks";});
+  on("[data-open]","click",(e,el)=>{const [page,id]=el.dataset.open.split("|");if(page==="v-tasks"){state.vt="offen";state.rep=null;}state.only={page,id};if(location.hash==="#"+page)render();else location.hash=page;});
+  on("[data-open]","keydown",(e,el)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();el.click();}});
+  on("[data-onlyback]","click",()=>{state.only=null;render();scrollTo(0,0);});
+  on("#f-due","submit",(e,f)=>{e.preventDefault();const a=S.assign.find(x=>x.id===f.dataset.id);change(()=>a.due=new FormData(f).get("due"));toast("Frist geändert. Der Zuständige wird informiert.");});
+  on("[data-sheet]","click",(e,b)=>openSheet(b.dataset.sheet));
+  on("[data-vt]","click",(e,b)=>{state.vt=b.dataset.vt;state.rep=null;render();});
+  on("tr[data-rep]","click",(e,tr)=>{state.rep=tr.dataset.rep;if(tr.dataset.rep.startsWith("a:")){const a=S.assign.find(x=>x.id===tr.dataset.rep.slice(2));if(a){a.seen=true;save();}}render();scrollTo(0,0);});
+  on("tr[data-rep]","keydown",(e,tr)=>{if(e.key==="Enter"){e.preventDefault();tr.click();}});
+  on("[data-repclose]","click",()=>{state.rep=null;render();});
+  on("[data-repmsg]","click",(e,b)=>{state.chat=b.dataset.repmsg;location.hash="v-msg";});
+  on("[data-uh]","click",(e,b)=>{state.uh=b.dataset.uh;render();});
+  on("[data-chh]","click",(e,b)=>{state.chh=b.dataset.chh;render();});
+  on("#chatsel","change",(e,sel)=>{state.chat=sel.value;render();});
+  const uq=$("#uq");if(uq){const apply=()=>{const q=uq.value.trim().toLowerCase();state.uq=uq.value;let n=0;document.querySelectorAll(".ucard").forEach(c=>{const hit=!q||c.dataset.q.includes(q);c.hidden=!hit;if(hit)n++;});document.querySelectorAll("[data-hgroup]").forEach(g=>g.hidden=![...g.querySelectorAll(".ucard")].some(c=>!c.hidden));$("#ucount").textContent=q?`${n} Treffer`:"";};uq.addEventListener("input",apply);apply();}
+  on("[data-tpl]","click",(e,b)=>{state.tpl=b.dataset.tpl;render();});
+  on("#f-assign","submit",(e,f)=>{e.preventDefault();const d=fd(f);const items=String(d.items||"").split("\n").map(x=>x.trim()).filter(Boolean);
+    const base={title:d.title.trim(),due:d.due,repeat:Number(d.repeat)||0,proof:!!d.proof,items,status:"offen",note:d.note||"",at:Date.now()};
+    if(d.unit==="__janitor"){change(()=>{S.assign=S.assign||[];S.assign.unshift({id:uid(),...base,unit:null,to:"janitor"});state.tpl=null;state.vt="offen";});toast("An den Hausmeister zugewiesen.");return;}
+    const occ=occupied();let units=d.unit.startsWith("__h:")?occupied(d.unit.slice(4)).map(u=>u.id):d.unit==="__all"?occ.map(u=>u.id):d.unit==="__rot"?[occ[(S.assign||[]).filter(a=>a.rot&&a.title===base.title).length%occ.length].id]:[d.unit];
+    change(()=>{S.assign=S.assign||[];units.forEach(u=>S.assign.unshift({id:uid(),...base,unit:u,rot:d.unit==="__rot"}));state.tpl=null;state.vt="offen";});
+    toast(units.length>1?`An ${units.length} Wohnungen zugewiesen. Die Mieter werden benachrichtigt.`:`Zugewiesen an ${unitById(units[0]).name}. Der Mieter wird benachrichtigt.`);});
+  on("[data-remind]","click",()=>toast("Erinnerung an den Mieter gesendet."));
+  on("[data-adel]","click",(e,b)=>{const before=JSON.stringify(S.assign);change(()=>S.assign=S.assign.filter(a=>a.id!==b.dataset.adel));toast("Aufgabe zurückgezogen.",()=>{S.assign=JSON.parse(before);save();render();});});
+  on("[data-ck]","click",(e,b)=>{const [id,i,v]=b.dataset.ck.split("|");state.ck=state.ck||{};state.ck[id]=state.ck[id]||{};state.ck[id][i]=v;
+    b.parentElement.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false"));});
+  on("[data-aform]","submit",async(e,f)=>{e.preventDefault();const a=S.assign.find(x=>x.id===f.dataset.aform);const ck=(state.ck||{})[a.id]||{};
+    if(a.items.some((_,i)=>!ck[i])){f.querySelector(`[data-aerr="${a.id}"]`).hidden=false;return;}
+    const file=f.querySelector("[name=photo]")?.files[0];let photo="";if(file){const bl=await shrink(file,1000);photo=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(bl);});}
+    const fdv=new FormData(f);const text=fdv.get("text")||"";const min=Number(fdv.get("min"))||0;const material=fdv.get("material")||"";const bad=a.items.filter((_,i)=>ck[i]==="mangel");
+    change(()=>{a.status="erledigt";a.seen=false;a.result={at:Date.now(),checks:{...ck},text,photo,min,material};
+      if(a.to==="janitor") S.reports.unshift({id:uid(),at:Date.now(),kind:/Rundgang|Kontrolle/.test(a.title)?"Rundgang":"Einsatz",title:a.title,text:(bad.length?"Mangel: "+bad.join("; ")+". ":"Alle Punkte in Ordnung. ")+text,min,material,photo});
+      if(bad.length){const did=uid();a.result.damage=did;S.damages.unshift({id:did,fromTask:a.id,fromWho:a.to==="janitor"?"Hausmeister "+S.janitor.name:(tenantOf(unitById(a.unit))?.name||""),unit:a.unit||null,title:`Mangel bei „${a.title}“`,desc:bad.join("; ")+(text?". "+text:""),area:/Heiz/.test(a.title)?"Heizung":/Rauch/.test(a.title)?"Sonstiges":"Hauseingang",urgency:"normal",status:"gemeldet",at:Date.now(),craft:"",photo,log:[{s:"gemeldet",at:Date.now()}]});}
+      if(a.repeat>0){const nx=new Date(D(a.due));nx.setMonth(nx.getMonth()+a.repeat);S.assign.push({...a,id:uid(),due:iso(nx),status:"offen",result:null,seen:false,shared:false,at:Date.now(),prev:a.id});}
+      delete state.ck[a.id];});
+    toast(bad.length?"Gemeldet. Der Mangel wurde als Schaden an den Vermieter geschickt.":"Danke! Dein Vermieter sieht, dass alles erledigt ist.");});
+  on("[data-dform]","submit",async(e,f)=>{e.preventDefault();const d=S.damages.find(x=>x.id===f.dataset.dform);const res=e.submitter?.value||"done";const v=new FormData(f);
+    const file=f.querySelector("[name=photo]").files[0];let photo="";if(file){const bl=await shrink(file,1000);photo=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(bl);});}
+    const rep={at:Date.now(),text:v.get("text"),min:Number(v.get("min"))||0,material:v.get("material")||""};
+    change(()=>{d.jreport=rep;S.reports.unshift({id:uid(),kind:"Einsatz",title:d.title,photo,...rep});
+      if(res==="done"){d.status="erledigt";d.log.push({s:"erledigt",at:Date.now()});}else{d.craft="";d.status="in Bearbeitung";}});
+    toast(res==="done"?"Als behoben gemeldet. Vermieter und Mieter sehen den Status.":"Zurück an den Vermieter: braucht einen Handwerker.");});
+  on("#f-report","submit",async(e,f)=>{e.preventDefault();const d=fd(f);const file=f.querySelector("[name=photo]").files[0];let photo="";if(file){const bl=await shrink(file,1000);photo=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(bl);});}
+    change(()=>S.reports.unshift({id:uid(),at:Date.now(),kind:d.kind,title:d.title,text:d.text,min:Number(d.min)||0,material:d.material||"",photo}));toast("Bericht gesendet. Der Vermieter sieht ihn sofort.");});
+  on("[data-rphoto]","click",(e,b)=>{const r=S.reports.find(x=>x.id===b.dataset.rphoto);$("#viewer-img").src=r.photo;$("#viewer-t").textContent=r.title;$("#viewer").hidden=false;});
+  on("[data-aphoto]","click",(e,b)=>{const a=S.assign.find(x=>x.id===b.dataset.aphoto);$("#viewer-img").src=a.result.photo;$("#viewer-t").textContent=a.title;$("#viewer").hidden=false;});
+  on(".doc","click",()=>toast("Diese Funktion kommt bald."));
+  on("#view [data-size]","click",(e,b)=>setSize(b.dataset.size));
+  on("#reset-m","click",resetDemo);
+}
+const dmgOf=a=>a&&a.result&&(a.result.damage?S.damages.find(d=>d.id===a.result.damage):S.damages.find(d=>d.title===`Mangel bei „${a.title}“`&&Math.abs(d.at-a.result.at)<5000));
+function linkedDmgHtml(d,canOpen){if(!d)return "";return `<div class="linked"><div class="row spread"><span class="lbl">Daraus entstandene Meldung</span><span class="pill ${statusCls(d.status)}">${esc(d.status)}</span></div>
+  <b>${esc(d.title)}</b><span class="small muted">${esc(d.desc)}</span>
+  <ol class="steps">${STATUSES.map(st=>{const hit=d.log.find(l=>l.s===st);return `<li class="${hit?"on":""}"><span></span><b>${esc(st)}</b><em>${hit?esc(fmtT(hit.at)):""}</em></li>`}).join("")}</ol>
+  ${d.craft?`<span class="small muted">Zuständig: ${d.craft==="janitor"?"Hausmeister "+esc(S.janitor.name):esc(S.crafts.find(c=>c.id===d.craft)?.company||"")}</span>`:""}
+  ${canOpen?`<button type="button" class="mini" data-open="v-dmg|${d.id}">Meldung öffnen</button>`:""}</div>`}
+const prevOf=a=>a&&a.prev?S.assign.find(x=>x.id===a.prev):null;
+function prevHtml(a,canOpen){const p=prevOf(a);if(!p||!p.result)return "";const d=dmgOf(p);const bad=p.items.filter((_,i)=>p.result.checks[i]==="mangel");
+  return `<div class="linked prev"><span class="lbl">Letztes Mal (${esc(fmtD(iso(new Date(p.result.at))))})</span><span>${bad.length?`${bad.length} Mangel: ${esc(bad.join("; "))}`:"Alle Punkte in Ordnung"}</span>${d?`<span class="small">Meldung „${esc(d.title)}“: <b>${esc(d.status)}</b></span>${canOpen?`<button type="button" class="mini" data-open="v-dmg|${d.id}">Meldung öffnen</button>`:""}`:""}</div>`}
+const onlyFor=page=>state.only&&state.only.page===page?state.only.id:null;
+const backBar=(label)=>`<button type="button" class="back" data-onlyback>‹ ${esc(label)}</button>`;
+function sheetRow(o){const d=daysUntil(o.due);const cls=o.done?"p-ok":d<0?"p-bad":d<=3?"p-warn":"p-mute";const txt=o.badge||(d<0?`${-d} Tage überfällig`:d===0?"heute fällig":`fällig in ${d} Tagen`);
+  return `<button type="button" class="srow" data-go="${esc(o.go)}"><span class="dot ${cls}"></span><span class="sm"><b>${esc(o.title)}</b><span>${esc(o.sub)}</span></span><span class="pill ${cls}">${esc(txt)}</span><span class="go">›</span></button>`}
+function openSheet(key){
+  let title="",items=[];
+  const taskItem=a=>({title:a.title,sub:a.to==="janitor"?"Hausmeister "+S.janitor.name:whoTxt(a),due:a.due,go:"v-tasks|"+a.id});
+  if(key==="ll-open"||key==="ll-over"){let l=(S.assign||[]).filter(a=>a.status==="offen");if(key==="ll-over")l=l.filter(a=>daysUntil(a.due)<0);l.sort((a,b)=>a.due.localeCompare(b.due));title=key==="ll-over"?`Überfällige Aufgaben (${l.length})`:`Offene Aufgaben (${l.length})`;items=l.map(taskItem);}
+  if(key==="ll-dmg"){const l=S.damages.filter(d=>d.status!=="erledigt").sort((a,b)=>(b.urgency==="dringend")-(a.urgency==="dringend")||a.at-b.at);title=`Offene Schäden (${l.length})`;items=l.map(d=>({title:d.title,sub:`${tenantOf(unitById(d.unit))?.name||""} · ${unitById(d.unit)?.name||""}`,due:today(),badge:d.status,go:"v-dmg|"+d.id}));}
+  if(key==="ll-msg"){const us=[...new Set(S.messages.filter(m=>m.unread&&m.from==="tenant").map(m=>m.unit))];title=`Neue Nachrichten (${us.length})`;items=us.map(u=>{const m=S.messages.filter(x=>x.unit===u&&x.unread).at(-1);return {title:tenantOf(unitById(u))?.name||"",sub:m.text,due:today(),badge:"neu",go:"v-msg|"+u}});}
+  if(key==="j-open"||key==="j-over"){let l=jOpen();if(key==="j-over")l=l.filter(x=>daysUntil(x.due)<0);title=key==="j-over"?`Überfällig (${l.length})`:`Offene Aufgaben und Schäden (${l.length})`;
+    items=l.map(x=>x.k==="task"?{title:x.a.title,sub:"Aufgabe vom Vermieter",due:x.due,go:"h-tasks|"+x.a.id}:{title:x.d.title,sub:`Schaden · ${unitById(x.d.unit)?.name||""} · ${x.d.area}`,due:x.due,go:"h-tasks|"+x.d.id});}
+  $("#sheet-t").textContent=title;
+  $("#sheet-b").innerHTML=items.length?`<div class="slist">${items.map(sheetRow).join("")}</div>`:'<p class="muted" style="margin:0">Nichts offen. Gut gemacht!</p>';
+  $("#sheet").hidden=false;$("#sheet-x").focus();
+  document.querySelectorAll("#sheet [data-go]").forEach(b=>b.addEventListener("click",()=>{const [page,id]=b.dataset.go.split("|");closeSheet();
+    if(page==="v-tasks"){state.vt="offen";state.rep=null;}if(page==="v-msg")state.chat=id;else state.only={page,id};
+    if(location.hash==="#"+page)render();else location.hash=page;}));
+}
+function infoSheet(title,html){$("#sheet-t").textContent=title;$("#sheet-b").innerHTML=html;$("#sheet").hidden=false;$("#sheet-x").focus();
+  document.querySelectorAll("#sheet [data-photo]").forEach(b=>b.addEventListener("click",()=>{const d=S.damages.find(x=>x.id===b.dataset.photo);$("#viewer-img").src=d.photo;$("#viewer-t").textContent=d.title;$("#viewer").hidden=false;}));}
+function openLife(ref,before){
+  const [type,id]=ref.split("|");const ten=S.role==="tenant";
+  if(type==="dmg"){if(ten&&!before){state.only={page:"t-dmg",id};location.hash="t-dmg";return;}if(!ten){state.only={page:"v-dmg",id};location.hash="v-dmg";return;}
+    const d=S.damages.find(x=>x.id===id);return infoSheet(d.title,`<div class="row" style="gap:6px"><span class="pill ${statusCls(d.status)}">${esc(d.status)}</span><span class="pill p-mute">${esc(d.area)}</span><span class="small muted">${esc(fmtD(iso(new Date(d.at))))}</span></div><p>${esc(d.desc)}</p><p class="small muted">Gemeldet vor deinem Einzug.</p>`);}
+  if(type==="task"){if(!ten){state.vt="berichte";state.rep="a:"+id;location.hash="v-tasks";return;}const a=S.assign.find(x=>x.id===id);return infoSheet(a.title,`<div class="small muted">Erledigt am ${esc(fmtT(a.result.at))}</div>${resultHtml(a)}`);}
+  if(type==="meter"){state.meterId=id;location.hash=ten?"t-meter":"v-meter";return;}
+  if(type==="log"){const e=S.unitLog.find(x=>x.id===id);return infoSheet(e.title,`<div class="row" style="gap:6px"><span class="pill p-mute">${esc(e.kind)}</span><span class="small muted">${fmtD(e.date)}</span>${before?'<span class="pill p-mute">vor deinem Einzug</span>':""}</div><p style="margin:0">${esc(e.text)}</p>${!ten||!before?`<div class="pairs"><span>Ausgeführt von</span><b>${esc(e.by||"–")}</b></div>`:""}`);}
+  if(type==="rep"){const r=S.reports.find(x=>x.id===id);return infoSheet(r.title,`<div class="row" style="gap:6px"><span class="pill p-mute">${esc(r.kind)}</span><span class="small muted">${esc(fmtT(r.at))}</span></div><p style="margin:0">${esc(r.text)}</p>${r.material?`<div class="pairs"><span>Material</span><b>${esc(r.material)}</b></div>`:""}${r.photo?`<img src="${esc(r.photo)}" alt="Foto zum Bericht" style="border-radius:12px;max-width:100%">`:""}<span class="small muted">vom Hausmeister</span>`);}
+  if(type==="pp"){state.ppv=id;location.hash=ten?"t-ppview":"v-ppview";return;}
+  if(type==="doc"){const [uidd,i]=id.split(":");const d=unitById(uidd).docs[Number(i)];if(d.file){window.open(d.file,"_blank","noopener");return;}return infoSheet(d.t,`<div class="small muted">vom ${fmtD(d.d)}</div><p style="margin:0">Zu diesem Eintrag ist keine Datei hinterlegt.</p>`);}
+}
+function closeSheet(){$("#sheet").hidden=true;}
+$("#sheet-x").addEventListener("click",closeSheet);
+$("#sheet").addEventListener("click",e=>{if(e.target.id==="sheet")closeSheet();});
+addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("#sheet").hidden)closeSheet();});
+$("#reset-side").addEventListener("click",resetDemo);
+document.addEventListener("click",e=>{if(e.target.closest("[data-logout]"))logout();if(e.target.closest("[data-endprev]")){closeSheet();const s=S.session;S.role=s.role;if(s.tenantId)S.tenantView=s.tenantId;location.hash="";render();}});
+$("#acct-m").addEventListener("click",()=>{infoSheet("Konto",accountHtml().replace('class="ghost" data-logout','class="primary" data-logout'));});
+
+const SIZE_KEY="hauswerk.size";
+const sizeCtl=()=>`<div class="seg" role="group" aria-label="Schriftgröße">${[["m","a1","Normal"],["l","a2","Groß"],["xl","a3","Sehr groß"]].map(([k,c,l])=>`<button type="button" data-size="${k}" aria-pressed="${(document.documentElement.dataset.size||"m")===k}" aria-label="Schrift ${l}"><span class="${c}">A</span></button>`).join("")}</div>`;
+function setSize(k){if(k==="m")delete document.documentElement.dataset.size;else document.documentElement.dataset.size=k;try{localStorage.setItem(SIZE_KEY,k)}catch(e){}$("#size-side").innerHTML=sizeCtl();render();}
+try{const k=localStorage.getItem(SIZE_KEY);if(k==="l"||k==="xl")document.documentElement.dataset.size=k;}catch(e){}
+$("#size-side").innerHTML=sizeCtl();
+$("#size-side").addEventListener("click",e=>{const b=e.target.closest("[data-size]");if(b)setSize(b.dataset.size);});
+let tT=null;function toast(text,undo){const t=$("#toast");t.innerHTML=`<span></span>${undo?'<button type="button">Rückgängig</button>':""}`;t.firstChild.textContent=text;t.hidden=false;clearTimeout(tT);tT=setTimeout(()=>t.hidden=true,6000);const b=t.querySelector("button");if(b)b.addEventListener("click",()=>{t.hidden=true;undo();});}
+$("#viewer-x").addEventListener("click",()=>{$("#viewer").hidden=true;});
+$("#viewer").addEventListener("click",e=>{if(e.target.id==="viewer")$("#viewer").hidden=true;});
+addEventListener("hashchange",()=>{if(!location.hash.startsWith("#v-units"))state.unit=null;if(state.only&&location.hash!=="#"+state.only.page)state.only=null;render();scrollTo(0,0);});
+/* ================= Hauswerk: echte Daten, Einrichtung, Einstellungen ================= */
+function blank(){return {v:7,session:null,house:{name:"",city:"",street:""},units:[],tenants:[],houseMeters:[],notices:[],messages:[],damages:[],assign:[],reports:[],unitLog:[],protocols:[],
+  cleaning:{areas:["Treppenhaus","Kellerflur und Hauseingang"],rhythm:1,winter:false,overrides:{},done:{},swaps:[]},waste:BE.defaults.waste(),crafts:[],market:[],emerg:BE.defaults.emerg(),
+  janitor:{name:"",company:"",phone:""},home:BE.defaults.home({}),role:"owner",tenantView:null};}
+const street=()=>S.house?.street||"";
+const isLive=()=>!!(S.session&&S.session.live);
+const ALPH="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function newCode(prefix){const a=new Uint32Array(8);crypto.getRandomValues(a);const s=[...a].map(x=>ALPH[x%ALPH.length]).join("");return `${prefix}-${s.slice(0,4)}-${s.slice(4)}`;}
+const appUrl=()=>location.origin+location.pathname;
+function inviteText(t){const u=unitById(t.unit);return `Hallo ${t.name},\n\ndu bist zu Hauswerk eingeladen, der App für dein Haus (${street()} ${u?.hnr||""}, ${short(u)}).\n\nSo meldest du dich an:\n1. Öffne ${appUrl()}?code=${encodeURIComponent(t.code)}\n2. Wähle „Mieter“\n3. Dein Einladungscode: ${t.code}\n\nDort kannst du Schäden melden, Zählerstände eintragen, Nachrichten schreiben und siehst Aushänge, Müll- und Putztermine.\n\nViele Grüße`;}
+function shareInvite(t){const text=inviteText(t);if(navigator.share){navigator.share({title:"Einladung zu Hauswerk",text}).catch(()=>{});}else{location.href=`mailto:${encodeURIComponent(t.email||"")}?subject=${encodeURIComponent("Einladung zu Hauswerk")}&body=${encodeURIComponent(text)}`;}}
+function mailInvite(t){location.href=`mailto:${encodeURIComponent(t.email||"")}?subject=${encodeURIComponent("Einladung zu Hauswerk")}&body=${encodeURIComponent(inviteText(t))}`;}
+function inviteBox(t){if(!t||!t.active||t.linked||S.demo&&false)return "";return `<div class="callout"><b>${esc(t.name)} ist noch nicht angemeldet.</b> Einladungscode <b class="mono">${esc(t.code)}</b><div class="row" style="margin-top:8px"><button type="button" class="primary" data-invmail="${t.id}">Per E-Mail einladen</button><button type="button" data-invshare="${t.id}">Teilen (WhatsApp, SMS …)</button><button type="button" data-invcopy="${t.id}">Code kopieren</button></div></div>`;}
+
+/* ---------- Start und Anmeldung ---------- */
+function ppKey(){return "hw.ppdraft."+(BE.info().pid||"demo");}
+async function enter(pid){
+  $("#view").innerHTML="";
+  const pending=localStorage.getItem("hw.code");
+  if(pending){try{await BE.acceptCode(pending,localStorage.getItem("hw.codename")||"");toast("Einladung angenommen. Willkommen!");}catch(e){toast(e.message);}localStorage.removeItem("hw.code");}
+  const r=await BE.load(pid);
+  if(!r){const intent=localStorage.getItem("hw.intent");const u=await BE.currentUser();S=blank();
+    if(intent==="tenant"||intent==="janitor"){S.session=null;state.auth={role:intent,mode:"login",err:"Dein Konto ist angemeldet, aber noch mit keinem Haus verbunden. Gib deinen Einladungscode ein."};render();return;}
+    S.session={role:intent==="owner"?"owner":"landlord",name:u?.user_metadata?.name||"",email:u?.email||"",onboarding:true};state.ob=state.ob||{houses:"1",per:"4"};render();return;}
+  S=r.S;state.places=r.places;try{const d=JSON.parse(localStorage.getItem(ppKey())||"null");if(d)S.ppDraft=d;}catch(e){}
+  if(location.hash&&!/^#[a-z]-/.test(location.hash))history.replaceState(null,"",location.pathname);
+  render();
+}
+async function boot(){
+  BE.onError(e=>toast("Speichern hat nicht geklappt: "+(e.message||e)+". Bitte Internetverbindung prüfen, dann neu laden."));
+  BE.onRemote(async()=>{if(!isLive())return;try{const keep={dr:S.ppDraft};const r=await BE.load();if(r){S=r.S;if(keep.dr)S.ppDraft=keep.dr;render();}}catch(e){console.error(e);}});
+  if(/type=recovery|^#neues-passwort/.test(location.hash)){state.auth={role:null,mode:"newpw",err:""};}
+  if(BE.configured){try{const u=await BE.currentUser();if(u&&!state.auth){await enter();return;}}catch(e){console.error(e);toast("Verbindung zum Server fehlgeschlagen.");}}
+  const d=BE.loadDemo();if(d&&d.session&&d.demo){BE.startDemo();S=d;}
+  render();
+}
+function logout(){closeSheet();if(S.demo){BE.clearDemo();S=blank();state.auth=null;location.hash="";render();toast("Demo beendet.");return;}
+  BE.signOut().finally(()=>{S=blank();state.auth=null;location.hash="";render();toast("Abgemeldet.");});}
+function resetDemo(){if(!S.demo)return;const ses=S.session;S=demo();S.demo=true;S.session=ses;if(ses){S.role=ses.role;if(ses.tenantId&&tenantById(ses.tenantId))S.tenantView=ses.tenantId;}state.unit=null;state.mscan=null;save();location.hash="";render();toast("Demo zurückgesetzt.");}
+
+/* ---------- Einrichtung neuer Konten ---------- */
+const FLOOR_LABELS=["EG links","EG rechts","1. OG links","1. OG rechts","2. OG links","2. OG rechts","3. OG links","3. OG rechts","4. OG links","4. OG rechts","DG links","DG rechts"];
+const floorOf=l=>l.startsWith("EG")?"Erdgeschoss":l.startsWith("DG")?"Dachgeschoss":l.replace(/ (links|rechts)$/,"").replace("OG","Obergeschoss");
+function onboardHtml(){const own=S.session.role==="owner";const o=state.ob||{};const err=o.err?`<div class="callout warnc" role="alert">${esc(o.err)}</div>`:"";
+  return `<div class="acard"><div class="alogo"><span class="logo big" aria-hidden="true">${icon("home")}</span><b>Hauswerk</b></div>
+  <h1>${own?"Dein Zuhause":"Dein Haus"}</h1><p class="muted" style="margin:0">${own?"Ein paar Angaben, dann ist alles eingerichtet. Wartungsplan und Notrufnummern sind schon vorbereitet.":"Leg dein erstes Haus an. Weitere Häuser und Wohnungen kannst du jederzeit ergänzen."}</p>${err}
+  <form id="f-onboard" class="aform">
+    ${own?`<label>Name (für dich)<input name="name" required value="${esc(o.name||"Mein Zuhause")}"></label>`:`<label>Name der Verwaltung oder Wohnanlage<input name="name" required value="${esc(o.name||S.session.name||"")}" placeholder="z. B. Wohnanlage Lindenstraße"></label>`}
+    <label>Straße${own?" und Hausnummer":" (ohne Hausnummer)"}<input name="street" required autocomplete="address-line1" value="${esc(o.street||"")}" placeholder="${own?"z. B. Am Hang 3":"z. B. Lindenstraße"}"></label>
+    <div class="fields"><label style="flex:0 1 120px">PLZ<input name="postcode" required inputmode="numeric" pattern="[0-9]{5}" autocomplete="postal-code" value="${esc(o.postcode||"")}"></label><label style="flex:1 1 180px">Ort<input name="city" required autocomplete="address-level2" value="${esc(o.city||"")}"></label></div>
+    ${own?`<div class="fields"><label style="flex:1 1 140px">Baujahr<input name="built" type="number" min="1600" max="2100" value="${esc(o.built||"")}"></label><label style="flex:1 1 140px">Wohnfläche m²<input name="size" type="number" min="10" value="${esc(o.size||"")}"></label></div>`
+    :`<label>Hausnummern (durch Komma)<input name="houses" required value="${esc(o.houses||"1")}" placeholder="z. B. 2, 4, 6"></label>
+    <label>Wohnungen pro Haus<input name="per" type="number" min="1" max="12" required value="${esc(o.per||"4")}"></label>
+    <p class="small muted" style="margin:0">Die Wohnungen heißen erst EG links, EG rechts, 1. OG links und so weiter. Namen, Größe und Zimmer änderst du später unter Wohnungen.</p>`}
+    <button class="primary big" type="submit" ${o.busy?"disabled":""}>${o.busy?"Wird eingerichtet…":"Fertig, los geht's"}</button></form>
+  <button type="button" class="linkbtn" data-logout>Abmelden</button></div>`;}
+function wireOnboard(){
+  on("#f-onboard","submit",async(e,f)=>{e.preventDefault();const d=fd(f);const own=S.session.role==="owner";state.ob={...d,busy:true};render();
+    try{const x=blank();x.house={name:d.name.trim(),street:d.street.trim(),postcode:d.postcode,town:d.city.trim(),city:`${d.postcode} ${d.city.trim()}`,built:Number(d.built)||""};
+      if(own){x.home=BE.defaults.home({name:d.name.trim(),postcode:d.postcode,city:d.city.trim()});x.home.built=Number(d.built)||"";x.home.size=Number(d.size)||"";x.home.waste=BE.defaults.waste();}
+      else{const hs=String(d.houses).split(/[,;\s]+/).map(s=>s.trim()).filter(Boolean);const per=Math.max(1,Math.min(12,Number(d.per)||1));
+        hs.forEach(h=>{for(let i=0;i<per;i++){const l=per===1?"Wohnung":FLOOR_LABELS[i];x.units.push({id:BE.uuid(),hnr:h,name:`Nr. ${h}, ${l}`,size:0,rooms:0,floor:per===1?"":floorOf(l),tenant:null,lease:null,meters:[],circuits:[],devices:[],docs:[],tenancies:[]});}});}
+      S=x;S.session={role:own?"owner":"landlord",name:"",email:"",live:true};
+      await BE.createProperty(own?"eigenheim":"vermietung",{name:d.name.trim(),street:d.street.trim(),postcode:d.postcode,city:d.city.trim(),memberName:d.name.trim()},S);
+      state.ob=null;localStorage.removeItem("hw.intent");await enter();toast(own?"Eingerichtet. Willkommen bei Hauswerk!":"Haus angelegt. Als Nächstes: Mieter anlegen und einladen.");
+    }catch(err){console.error(err);state.ob={...d,busy:false,err:"Das hat nicht geklappt: "+(err.message||err)};S.session={role:own?"owner":"landlord",onboarding:true,name:"",email:""};render();}});
+}
+
+/* ---------- Einstellungen ---------- */
+const PRICES={free:"1 Wohnung kostenlos",unit:1.0,ownerPremium:2.99};
+function settingsView(){const adm=S.role==="landlord"||S.role==="owner";const h=S.house||{};const sd=state.setData||{};
+  if(isLive()&&!state.setLoading&&!state.setData){state.setLoading=true;Promise.all([adm?BE.listMembers().catch(()=>[]):[],adm?BE.planInfo().catch(()=>null):null]).then(([members,plan])=>{state.setData={members,plan};state.setLoading=false;render();});}
+  const units=S.units.length;const plan=sd.plan?.plan||"free";
+  const link=S.role==="owner"?import.meta.env.VITE_STRIPE_LINK_OWNER:import.meta.env.VITE_STRIPE_LINK_LANDLORD;
+  const payUrl=link?`${link}?client_reference_id=${encodeURIComponent(BE.info().pid||"")}&prefilled_email=${encodeURIComponent(S.session.email||"")}`:"";
+  return `<h2>Einstellungen</h2>
+  ${adm?`<section class="box"><h3>${S.role==="owner"?"Dein Haus":"Haus und Verwaltung"}</h3><form class="add" id="f-house" style="border:0;padding:0">
+    <label style="flex:2 1 240px">Name<input name="name" required value="${esc(h.name||"")}"></label>
+    <label style="flex:2 1 240px">Straße<input name="street" required value="${esc(h.street||"")}"></label>
+    <label style="flex:0 1 110px">PLZ<input name="postcode" value="${esc(h.postcode||"")}"></label><label style="flex:1 1 160px">Ort<input name="town" value="${esc(h.town||h.city||"")}"></label>
+    <button type="submit">Speichern</button></form></section>`:""}
+  ${S.role==="landlord"?`<section class="box"><h3>Hausmeister</h3><form class="add" id="f-janitor" style="border:0;padding:0">
+    <label style="flex:2 1 200px">Name<input name="name" value="${esc(S.janitor.name||"")}" placeholder="z. B. Herr Becker"></label><label style="flex:2 1 200px">Firma<input name="company" value="${esc(S.janitor.company||"")}"></label><label style="flex:1 1 160px">Telefon<input name="phone" type="tel" value="${esc(S.janitor.phone||"")}"></label><button type="submit">Speichern</button></form>
+    ${isLive()?`<div class="row"><button type="button" class="primary" id="jinv">Einladungscode für Hausmeister erzeugen</button></div>${state.jcode?`<div class="callout">Code für den Hausmeister: <b class="mono">${esc(state.jcode)}</b> (60 Tage gültig). Er wählt in der App „Hausmeister? Hier mit Code anmelden“.<div class="row" style="margin-top:8px"><button type="button" data-copy="${esc(state.jcode)}">Code kopieren</button></div></div>`:""}`:""}</section>`:""}
+  ${adm&&isLive()?`<section class="box"><h3>Zugänge</h3><div class="list">${(sd.members||[]).map(m=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(m.name||"ohne Namen")}</div><div class="d">${esc({owner:"Eigentümer",manager:"Verwaltung",janitor:"Hausmeister"}[m.role])} · seit ${esc(fmtD(String(m.created_at).slice(0,10)))}</div></div>${m.role==="janitor"?`<button type="button" class="ghost" data-rmmember="${m.user_id}">Entfernen</button>`:""}</div>`).join("")||'<p class="small muted">Wird geladen…</p>'}</div><p class="small muted" style="margin:0">Mieter verwaltest du unter Mieter.</p></section>`:""}
+  ${adm?`<section class="box"><div class="row spread"><h3>Abo</h3><span class="pill ${plan==="free"?"p-mute":"p-ok"}">${plan==="free"?"kostenlos":"aktiv"}</span></div>
+    ${S.role==="owner"?`<p style="margin:0">Hauswerk für dein Eigenheim ist kostenlos. <b>Premium</b> für ${eur(PRICES.ownerPremium)} im Monat bringt unbegrenzt Fotos und Pläne, Erinnerungen per E-Mail und Export für die Versicherung.</p>`
+    :`<p style="margin:0">Die erste Wohnung ist kostenlos, danach kostet jede Wohnung ${eur(PRICES.unit)} im Monat. Mieter und Hausmeister zahlen nie etwas. Du hast <b>${units}</b> Wohnung${units===1?"":"en"}: ${units<=1?"kostenlos":`<b>${eur((units-1)*PRICES.unit)}</b> im Monat`}.</p>`}
+    ${plan==="free"&&payUrl?`<div class="row"><a class="btn primary" href="${esc(payUrl)}" target="_blank" rel="noopener">Abo abschließen</a><span class="small muted">sicher über Stripe, monatlich kündbar</span></div>`:plan==="free"?'<p class="small muted" style="margin:0">Bezahlen ist bald möglich. Bis dahin ist alles kostenlos.</p>':`<p class="small muted" style="margin:0">Aktiv bis ${esc(fmtD(sd.plan?.plan_until||""))}.</p>`}</section>`:""}
+  <section class="box"><h3>Konto</h3><div class="pairs"><span>E-Mail</span><b>${esc(S.session.email||"–")}</b><span>Rolle</span><b>${esc(ROLE_LABEL[S.session.role]||"")}</b></div>
+    ${state.places&&state.places.length>1?`<label class="small muted" style="display:flex;flex-direction:column;gap:4px">Haus wechseln<select id="placesel">${state.places.map(p=>`<option value="${p.pid}" ${p.pid===BE.info().pid?"selected":""}>${esc(p.name)} (${esc({owner:"Eigentümer",manager:"Verwaltung",janitor:"Hausmeister",tenant:"Mieter"}[p.role])})</option>`).join("")}</select></label>`:""}
+    <div class="row"><span class="small muted">Schriftgröße</span>${sizeCtl()}</div>
+    <div class="row">${isLive()?`<button type="button" id="exportme">Meine Daten herunterladen</button>`:""}<button type="button" data-logout>Abmelden</button></div></section>
+  ${isLive()?`<section class="box dangerbox"><h3>Konto löschen</h3>${state.delme?`<p style="margin:0"><b>Wirklich löschen?</b> Dein Login wird entfernt. ${adm?"Häuser, die nur du verwaltest, werden mit allen Daten gelöscht.":"Deine Daten in der Wohnungsakte bleiben beim Vermieter."} Das lässt sich nicht rückgängig machen.</p><div class="row"><button type="button" class="danger" id="delmeok">Endgültig löschen</button><button type="button" id="delmeno">Abbrechen</button></div>`:`<div class="row"><button type="button" class="ghost" id="delme">Konto löschen</button></div>`}</section>`:""}
+  <p class="small muted" style="margin:0"><a href="impressum.html">Impressum</a> · <a href="datenschutz.html">Datenschutz</a> · <a href="agb.html">AGB</a>${adm?' · <a href="avv.html">Auftragsverarbeitung (AVV)</a>':""}</p>`;}
+V["v-set"]=settingsView;V["o-set"]=settingsView;V["h-set"]=settingsView;V["t-set"]=settingsView;
+function wireExtra(){
+  on("[data-invmail]","click",(e,b)=>mailInvite(tenantById(b.dataset.invmail)));
+  on("[data-invshare]","click",(e,b)=>shareInvite(tenantById(b.dataset.invshare)));
+  on("[data-invcopy]","click",(e,b)=>{navigator.clipboard?.writeText(tenantById(b.dataset.invcopy).code);toast("Code kopiert.");});
+  on("[data-copy]","click",(e,b)=>{navigator.clipboard?.writeText(b.dataset.copy);toast("Kopiert.");});
+  on("#f-house","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>{Object.assign(S.house,{name:d.name.trim(),street:d.street.trim(),postcode:d.postcode.trim(),town:d.town.trim(),city:`${d.postcode.trim()} ${d.town.trim()}`.trim()});if(S.role==="owner"){S.home.name=d.name.trim();S.home.city=S.house.city;}});toast("Gespeichert.");});
+  on("#f-janitor","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>Object.assign(S.janitor,{name:d.name.trim(),company:d.company.trim(),phone:d.phone.trim()}));toast("Gespeichert.");});
+  on("#jinv","click",async()=>{try{state.jcode=await BE.createInvite("janitor",S.janitor.name||"");render();}catch(e){toast("Das hat nicht geklappt: "+e.message);}});
+  on("[data-rmmember]","click",async(e,b)=>{try{await BE.removeMember(b.dataset.rmmember);state.setData=null;render();toast("Zugang entfernt.");}catch(err){toast(err.message);}});
+  on("#placesel","change",async(e,s)=>{state.setData=null;await enter(s.value);location.hash="";});
+  on("#exportme","click",async()=>{try{const d=await BE.exportData();const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:"application/json"}));a.download="hauswerk-meine-daten.json";a.click();}catch(err){toast(err.message);}});
+  on("#delme","click",()=>{state.delme=true;render();});on("#delmeno","click",()=>{state.delme=false;render();});
+  on("#delmeok","click",async()=>{try{await BE.deleteAccount();S=blank();state.delme=false;location.hash="";render();toast("Dein Konto wurde gelöscht.");}catch(err){toast(err.message);}});
+  on("[data-print]","click",()=>window.print());
+  on("[data-file]","click",(e,b)=>{if(b.dataset.file)window.open(b.dataset.file,"_blank","noopener");else toast("Zu diesem Eintrag ist noch keine Datei hinterlegt.");});
+  // Wohnungen
+  on("#f-unitnew","submit",(e,f)=>{e.preventDefault();const d=fd(f);const u={id:BE.uuid(),hnr:d.hnr.trim(),name:`Nr. ${d.hnr.trim()}, ${d.label.trim()}`,size:Number(d.size)||0,rooms:Number(d.rooms)||0,floor:d.floor,tenant:null,lease:null,meters:[],circuits:[],devices:[],docs:[],tenancies:[]};change(()=>{S.units.push(u);state.unitnew=false;});toast("Wohnung angelegt.");});
+  on("#unitnewbtn","click",()=>{state.unitnew=!state.unitnew;render();});
+  on("#f-unitedit","submit",(e,f)=>{e.preventDefault();const d=fd(f);const u=unitById(state.unit);change(()=>{u.hnr=d.hnr.trim();u.name=`Nr. ${u.hnr}, ${d.label.trim()}`;u.floor=d.floor;u.size=Number(d.size)||0;u.rooms=Number(d.rooms)||0;});toast("Gespeichert.");});
+  on("#unitdel","click",(e,b)=>{const u=unitById(state.unit);if(u.tenant){toast("Erst den Auszug des Mieters eintragen.");return;}if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Wirklich löschen? Nochmal tippen";return;}
+    change(()=>{S.units=S.units.filter(x=>x.id!==u.id);S.unitLog=S.unitLog.filter(x=>x.unit!==u.id);S.tenants=S.tenants.filter(t=>t.unit!==u.id);state.unit=null;});toast("Wohnung gelöscht.");});
+  on("#f-meternew","submit",(e,f)=>{e.preventDefault();const d=fd(f);const list=state.unit?unitById(state.unit).meters:S.role==="owner"?S.home.meters:S.houseMeters;change(()=>list.push({id:BE.uuid(),type:d.type,no:d.no.trim(),unit:d.unit,price:Number(String(d.price).replace(",","."))||0,readings:d.v?[{d:d.d||today(),v:Number(String(d.v).replace(",",".")),by:"Erstablesung"}]:[]}));toast("Zähler angelegt.");});
+  on("#f-reading","submit",(e,f)=>{e.preventDefault();const d=fd(f);const all=[...S.units.flatMap(u=>u.meters),...S.houseMeters,...(S.home?.meters||[])];const m=all.find(x=>x.id===d.m);if(!m)return;change(()=>m.readings.push({d:d.d||today(),v:Number(String(d.v).replace(",",".")),by:S.session.name||"Ablesung"}));toast("Zählerstand gespeichert.");});
+  on("#f-circnew","submit",(e,f)=>{e.preventDefault();const d=fd(f);const c={no:d.no.trim(),rating:d.rating.trim(),label:d.label.trim(),fi:!!d.fi};if(state.unit&&S.role==="landlord")change(()=>unitById(state.unit).circuits.push(c));else change(()=>S.home.circuits.push({...c,area:d.area.trim()||"Hauptverteiler",parent:d.parent||""}));toast("Eingetragen.");});
+  on("[data-circdel]","click",(e,b)=>{const i=Number(b.dataset.circdel);const list=state.unit&&S.role==="landlord"?unitById(state.unit).circuits:S.home.circuits;change(()=>list.splice(i,1));});
+  on("#f-devnew","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>unitById(state.unit).devices.push({name:d.name.trim(),info:d.info.trim()}));});
+  on("[data-devdel]","click",(e,b)=>change(()=>unitById(state.unit).devices.splice(Number(b.dataset.devdel),1)));
+  on("#f-docnew","submit",async(e,f)=>{e.preventDefault();const d=fd(f);const file=f.querySelector("[name=file]").files[0];if(file&&file.size>8e6){toast("Die Datei ist größer als 8 MB.");return;}
+    const data=file?(file.type.startsWith("image/")?await toData(file):await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(file);})):"";
+    change(()=>unitById(state.unit).docs.push({id:BE.uuid(),t:d.t.trim(),d:d.d||today(),scope:d.scope,file:data}));toast("Dokument gespeichert.");});
+  on("[data-docdel]","click",(e,b)=>{const u=unitById(state.unit);change(()=>u.docs=u.docs.filter(x=>x.id!==b.dataset.docdel));});
+  // Notdienste
+  on("#f-utilnew","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>S.emerg.utilities.push({id:BE.uuid(),kind:d.kind,org:d.org.trim(),phone:d.phone.trim(),src:d.src.trim(),tenant:true}));toast("Nummer gespeichert.");});
+  on("[data-utildel]","click",(e,b)=>change(()=>S.emerg.utilities=S.emerg.utilities.filter(u=>u.id!==b.dataset.utildel)));
+  // Eigenheim-Verträge
+  on("#f-contractnew","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>S.home.contracts.push({id:BE.uuid(),kind:d.kind.trim(),provider:d.provider.trim(),no:d.no.trim(),premium:Number(String(d.premium).replace(",","."))||0,pay:d.pay,due:d.due||"",until:d.until||"",notice:Number(d.notice)||0}));toast("Vertrag gespeichert.");});
+  on("[data-contractdel]","click",(e,b)=>change(()=>S.home.contracts.splice(Number(b.dataset.contractdel),1)));
+  // Müll: ICS-Datei und Standorte
+  on("#f-ics","submit",async(e,f)=>{e.preventDefault();const file=f.querySelector("[name=ics]").files[0];if(!file)return;const W=S.role==="owner"?S.home.waste:S.waste;
+    const txt=await file.text();const ev=parseIcs(txt);if(!ev.length){toast("In der Datei wurden keine Termine gefunden.");return;}
+    const guess=s=>{const l=s.toLowerCase();return /bio/.test(l)?"Biomüll":/papier|ppk|blau/.test(l)?"Papiertonne":/gelb|lvp|verpack|wertstoff/.test(l)?"Gelbe Tonne":/rest|haus|grau|schwarz/.test(l)?"Restmüll":null;};
+    const map={};ev.forEach(x=>{if(!(x.s in map)){const g=guess(x.s);map[x.s]=g&&W.bins.some(b=>b.type===g)?g:(W.bins.find(b=>b.type.toLowerCase().includes(x.s.toLowerCase()))?.type||"ignorieren");}});
+    change(()=>{W.source={provider:"ics",file:file.name,map,last:Date.now()};W.raw=ev;W.dates=ev.map(x=>({type:map[x.s],date:x.d})).filter(x=>x.type!=="ignorieren").sort((a,b)=>a.date.localeCompare(b.date));});
+    toast(`${W.dates.filter(d=>d.date>=today()).length} kommende Termine importiert.`);});
+  on("[data-binloc]","change",(e,i)=>{const W=S.role==="owner"?S.home.waste:S.waste;change(()=>W.bins[Number(i.dataset.binloc)].loc=i.value);});
+}
+function parseIcs(txt){const lines=txt.replace(/\r?\n[ \t]/g,"").split(/\r?\n/);const out=[];let cur=null;
+  for(const l of lines){if(l==="BEGIN:VEVENT")cur={};else if(l==="END:VEVENT"){if(cur&&cur.d&&cur.s)out.push(cur);cur=null;}else if(cur){const m=l.match(/^(DTSTART|SUMMARY)[^:]*:(.*)$/);if(m){if(m[1]==="DTSTART"){const v=m[2].replace(/[^0-9]/g,"");if(v.length>=8)cur.d=`${v.slice(0,4)}-${v.slice(4,6)}-${v.slice(6,8)}`;}else cur.s=m[2].replace(/\\,/g,",").replace(/\\n/g," ").trim();}}}
+  return out;}
+function remapWaste(W){if(W.raw&&W.source?.map)W.dates=W.raw.map(x=>({type:W.source.map[x.s],date:x.d})).filter(x=>x.type&&x.type!=="ignorieren").sort((a,b)=>a.date.localeCompare(b.date));}
+
+/* ---------- Formulare für die Ansichten ---------- */
+const METER_TYPES=[["Strom","kWh",0.34],["Gas","m³",1.15],["Wasser kalt","m³",4.4],["Wasser warm","m³",9],["Wärme","kWh",0.14],["Heizkostenverteiler","Einheiten",0]];
+function meterForms(meters){return `<details><summary>Zähler hinzufügen</summary><form class="add" id="f-meternew" style="border:0;padding:8px 0 0">
+  <label style="flex:1 1 150px">Art<select name="type" onchange="this.form.unit.value=this.selectedOptions[0].dataset.u">${METER_TYPES.map(([t,u])=>`<option data-u="${u}">${t}</option>`).join("")}</select></label>
+  <label style="flex:2 1 180px">Zählernummer<input name="no" required></label><label style="flex:0 1 110px">Einheit<input name="unit" value="kWh" required></label>
+  <label style="flex:0 1 120px">Preis je Einheit €<input name="price" inputmode="decimal" placeholder="0,34"></label><label style="flex:0 1 140px">Stand heute<input name="v" inputmode="decimal"></label><button class="primary" type="submit">Anlegen</button></form></details>
+  ${meters.length?`<details><summary>Zählerstand eintragen</summary><form class="add" id="f-reading" style="border:0;padding:8px 0 0"><label style="flex:2 1 220px">Zähler<select name="m">${meters.map(m=>`<option value="${m.id}">${esc(m.type)} · ${esc(m.no)}</option>`).join("")}</select></label><label style="flex:0 1 160px">Datum<input name="d" type="date" value="${today()}"></label><label style="flex:0 1 160px">Stand<input name="v" inputmode="decimal" required></label><button class="primary" type="submit">Speichern</button></form></details>`:""}`;}
+function circuitForm(own){return `<details><summary>Sicherung eintragen</summary><form class="add" id="f-circnew" style="border:0;padding:8px 0 0">${own?`<label style="flex:1 1 150px">Bereich<input name="area" placeholder="z. B. Keller"></label>`:""}<label style="flex:0 1 90px">Nr.<input name="no" required placeholder="F1"></label><label style="flex:0 1 120px">Typ<input name="rating" placeholder="B16"></label><label style="flex:2 1 200px">Stromkreis<input name="label" required placeholder="z. B. Küche Arbeitsplatte"></label>${own?`<label style="flex:0 1 110px">hängt an FI<input name="parent" placeholder="Q1"></label>`:""}<label class="chk" style="flex:0 1 auto!important"><input type="checkbox" name="fi"> FI-Schalter</label><button class="primary" type="submit">Eintragen</button></form></details>`;}
+function wasteEditBox(W){return `<section class="box"><h3>Abfuhrtermine importieren</h3><p class="small muted" style="margin:0">Fast jeder Entsorger bietet den Abfuhrkalender als Kalender-Datei (ICS) zum Herunterladen an. Lade sie hier hoch, Hauswerk ordnet die Termine den Tonnen zu.${W.source?.provider==="ics"?` Zuletzt importiert: ${esc(W.source.file||"")} am ${esc(fmtT(W.source.last))}.`:""}</p>
+  <form class="add" id="f-ics" style="border:0;padding:0"><label style="flex:1 1 260px">Kalender-Datei (.ics)<input name="ics" type="file" accept=".ics,text/calendar" required></label><button class="primary" type="submit">Importieren</button></form>
+  ${W.source?.map?`<div class="ftbl"><table class="keep"><thead><tr><th>Name beim Entsorger</th><th>Tonne in Hauswerk</th></tr></thead><tbody>${Object.entries(W.source.map).map(([k,v])=>`<tr><td>${esc(k)}</td><td><select data-wmap="${esc(k)}">${W.bins.map(b=>`<option ${b.type===v?"selected":""}>${esc(b.type)}</option>`).join("")}<option ${v==="ignorieren"?"selected":""}>ignorieren</option></select></td></tr>`).join("")}</tbody></table></div>`:""}
+  <h3 style="font-size:1rem">Standorte der Tonnen</h3><div class="fields">${W.bins.map((b,i)=>`<label style="flex:1 1 200px">${esc(b.type)}<input data-binloc="${i}" value="${esc(b.loc||"")}" placeholder="z. B. Hof, links"></label>`).join("")}</div></section>`;}
+
+S=blank();
+boot();

@@ -1,0 +1,54 @@
+# Hauswerk an den Start bringen
+
+Ziel: **0 € laufende Kosten**, bis Geld reinkommt. Jeder Schritt sagt, was er kostet.
+
+## 1. Datenbank: Supabase (kostenlos)
+1. Konto auf supabase.com anlegen, **New project**, Region **Frankfurt (eu-central-1)**.
+2. Im Projekt: SQL Editor, den Inhalt von `supabase/migrations/0001_init.sql` und dann `0002_billing.sql` ausführen.
+3. Authentication > Providers: **Email** an; **Google** an (Client-ID aus der Google Cloud Console, kostenlos).
+4. Authentication > URL Configuration: Site URL = Adresse der Web-App (Schritt 2), dazu `capacitor://localhost` und `https://localhost` für die Apps.
+5. Authentication > SMTP: eigenen Versand eintragen (z. B. Brevo, kostenlose Stufe), weil der eingebaute Versand nur wenige E-Mails pro Stunde schafft.
+6. Project Settings > API: URL und `anon`-Schlüssel in `.env` eintragen.
+7. Den Auftragsverarbeitungsvertrag (DPA) von Supabase im Dashboard annehmen.
+
+Grenzen der kostenlosen Stufe (laut Supabase, beim Einrichten prüfen): 500 MB Datenbank, 1 GB Dateien, 50.000 aktive Nutzer im Monat. Ohne Nutzung wird das Projekt nach einer Woche pausiert. Fotos verkleinert die App vorher automatisch.
+
+## 2. Web-App online: Cloudflare Pages (kostenlos)
+1. Konto bei Cloudflare, Workers & Pages > Create > Pages > mit GitHub verbinden > Repository `hauswerk`.
+2. Build-Befehl `npm run build`, Ausgabeordner `dist`.
+3. Umgebungsvariablen aus `.env.example` eintragen.
+4. Adresse ist dann `hauswerk.pages.dev`. Eigene Domain (ca. 10 € im Jahr) erst, wenn Einnahmen da sind.
+
+## 3. Datensicherung (kostenlos)
+In GitHub unter Settings > Secrets and variables > Actions: `SUPABASE_DB_URL` und `BACKUP_PASSWORT` anlegen, unter Variables `BACKUP_AKTIV = 1`. Die Sicherung läuft jede Nacht und wird 30 Tage aufbewahrt.
+
+## 4. Bezahlen: Stripe (keine Grundgebühr)
+1. Stripe-Konto anlegen, zwei Abo-Produkte: „Hauswerk Vermieter“ (pro Wohnung, Menge anpassbar) und „Hauswerk Premium“.
+2. Für beide einen **Payment Link** erstellen, Links in `VITE_STRIPE_LINK_LANDLORD` und `VITE_STRIPE_LINK_OWNER` eintragen.
+3. Webhook: `supabase functions deploy stripe-webhook --no-verify-jwt`, Adresse in Stripe als Webhook eintragen (Ereignisse `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`), Geheimnisse mit `supabase secrets set` hinterlegen.
+
+## 5. Android: Google Play (einmalig 25 $)
+1. Auf dem eigenen Rechner: Android Studio installieren, dann `npm install` und `npx cap add android` (einmalig), danach `npm run android`.
+2. In Android Studio: Build > Generate Signed App Bundle. Den Schlüssel gut sichern.
+3. Google Play Console (25 $ einmalig), App anlegen, Datenschutzerklärung verlinken, Formular „Datensicherheit“ ausfüllen.
+4. Neue private Entwicklerkonten müssen vor dem Start **mindestens 12 Tester 14 Tage lang** testen lassen (Regel von Google, vorher prüfen). Dafür eignen sich die ersten Vermieter und ihre Mieter.
+
+## 6. iPhone: App Store (99 $ im Jahr)
+1. Erst wenn Einnahmen da sind. Nötig ist ein Mac mit Xcode.
+2. `npx cap add ios`, dann `npm run ios`, in Xcode signieren und hochladen.
+3. Wichtig: Wer im App Store mit Google anmeldet, muss auch **„Mit Apple anmelden“** anbieten. Dann `VITE_APPLE_LOGIN=1` setzen und Apple in Supabase einschalten.
+4. Abos: Apple verlangt In-App-Kauf für digitale Abos, die in der App verkauft werden. Einfachster Weg: In der iPhone-App nichts verkaufen, Abschluss nur über die Website.
+5. Bis dahin können iPhone-Nutzer die Web-App über Safari > Teilen > „Zum Home-Bildschirm“ nutzen.
+
+## 7. Vor dem Start
+- Impressum, Datenschutz, AGB: markierte Lücken füllen, am besten einmal anwaltlich prüfen lassen.
+- Markenrecherche „Hauswerk“ bei DPMA und EUIPO, Anmeldung ab ca. 290 € (erst bei Einnahmen).
+- Gewerbe anmelden, Kleinunternehmerregelung prüfen.
+
+## Kosten bis zum ersten zahlenden Kunden
+| Posten | Kosten |
+|---|---|
+| Supabase, Cloudflare Pages, GitHub, Stripe | 0 € |
+| Web-App für alle (auch iPhone über Safari) | 0 € |
+| Google Play | 25 $ einmalig |
+| Apple App Store | 99 $ pro Jahr, erst später |
