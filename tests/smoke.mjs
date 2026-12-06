@@ -84,5 +84,63 @@ for (const d of demos) {
   if (d === "owner") { await p.evaluate(() => (location.hash = "#o-solar")); await p.waitForTimeout(150); console.log("owner solar:", await p.$eval("#view h2", (e) => e.textContent)); }
   await p.click("[data-logout]", { timeout: 2000 }).catch(() => {});
 }
+// Mieter-Funktionen: Fristen, Umzug, Balkonkraftwerk-Antrag und Genehmigung, Kaution
+{
+  await p.evaluate(() => { localStorage.clear(); }); await p.goto(url); await p.waitForTimeout(500);
+  await p.$eval('[data-ademo="landlord"]', (e) => e.click()); await p.waitForTimeout(300);
+  await p.evaluate(() => (location.hash = "#v-dmg")); await p.waitForTimeout(150);
+  const vd = await p.$eval("#view", (v) => v.innerText);
+  if (!/Rückmeldung (bis|überfällig)/.test(vd)) errs.push("Fristen fehlen in v-dmg");
+  await p.evaluate(() => (location.hash = "#v-units")); await p.waitForTimeout(150);
+  await p.click(".ucard"); await p.waitForTimeout(150); await p.click('[data-utab="mieter"]'); await p.waitForTimeout(100);
+  const ms = await p.$("[data-movesend]");
+  if (ms) { await ms.click(); await p.waitForTimeout(100); console.log("Umzug:", await p.$eval("#toast, .toast", (e) => e.textContent).catch(() => "?")); } else errs.push("Kein Knopf Umzugs-Checkliste");
+  await p.click('[data-utab="mieter"]').catch(() => {}); await p.waitForTimeout(100);
+  await p.click("[data-as]"); await p.waitForTimeout(250);
+  await p.evaluate(() => (location.hash = "#t-flat")); await p.waitForTimeout(150);
+  await p.click("#bkwbtn"); await p.waitForTimeout(100);
+  await p.check('#f-bkw [name="ins"]'); await p.fill('#f-bkw [name="dev"]', "Testgerät 2 x 450 Wp");
+  await p.click('#f-bkw button[type="submit"]'); await p.waitForTimeout(200);
+  if (!/Antrag liegt beim Vermieter/.test(await p.$eval("#view", (v) => v.innerText))) errs.push("BKW: Antrag nicht gespeichert");
+  await p.evaluate(() => (location.hash = "#t-msg")); await p.waitForTimeout(150);
+  if (!/Umzugs-Checkliste/.test(await p.$eval("#view", (v) => v.innerText))) errs.push("Umzug: Nachricht kommt beim Mieter nicht an");
+  await p.click("[data-endprev]").catch(() => {}); await p.waitForTimeout(250);
+  await p.evaluate(() => (location.hash = "#v-dmg")); await p.waitForTimeout(150);
+  const bf = await p.$("[data-bkwform] button[value='1']");
+  if (bf) { await bf.click(); await p.waitForTimeout(200); console.log("BKW:", await p.$eval("#toast, .toast", (e) => e.textContent).catch(() => "?")); } else errs.push("BKW: kein Genehmigungsformular beim Vermieter");
+  if (!/Genehmigt am/.test(await p.$eval("#view", (v) => v.innerText))) errs.push("BKW: Entscheidung nicht sichtbar");
+  const n = (await p.$$(".ucard")).length; let found = false;
+  await p.evaluate(() => (location.hash = "#v-units")); await p.waitForTimeout(150);
+  const total = (await p.$$(".ucard")).length; void n;
+  for (let i = 0; i < total && !found; i++) {
+    await p.evaluate(() => (location.hash = "#v-units")); await p.waitForTimeout(120);
+    await (await p.$$(".ucard"))[i].click(); await p.waitForTimeout(120);
+    await p.click('[data-utab="vertrag"]'); await p.waitForTimeout(100);
+    const kb = await p.$("[data-kaution]");
+    if (kb) {
+      found = true; await kb.click(); await p.waitForTimeout(100);
+      await p.fill("[data-kform] [name='ded']", "Wand im Flur neu streichen; 180");
+      const pop = p.waitForEvent("popup"); await p.click("[data-kform] button[type='submit']"); const w = await pop; await w.waitForLoadState();
+      const tx = (await w.innerText("body")).replace(/\s+/g, " "); console.log("Kaution:", tx.slice(0, 300));
+      const mm = tx.match(/Kaution ([\d.]+,\d\d).*Auszahlung an Sie ([\d.]+,\d\d)/); const nv = (x) => Number(x.replace(/\./g, "").replace(",", ".")); if (!mm || Math.abs(nv(mm[1]) - 180 - nv(mm[2])) > 0.01) errs.push("Kaution: Auszahlung falsch"); await w.close();
+    }
+  }
+  if (!found) errs.push("Kaution: kein früherer Mieter mit Knopf");
+}
+
+// Vorjahresvergleich: Kosten 2025 ins Jahr 2026 übernehmen, einen Betrag erhöhen, Abrechnung ansehen
+{
+  await p.evaluate(() => (location.hash = "#v-nk")); await p.waitForTimeout(150);
+  await p.click('[data-nky="2025"]'); await p.waitForTimeout(150);
+  for (const [k, a] of [["Grundsteuer", "1200"], ["Müllabfuhr", "900"]]) { await p.selectOption('#f-nkcost select[name="kind"]', k); await p.fill('#f-nkcost input[name="amount"]', a); await p.click('#f-nkcost button[type="submit"]'); await p.waitForTimeout(150); }
+  await p.click('[data-nky="2026"]'); await p.waitForTimeout(150);
+  await p.click("#nkprev"); await p.waitForTimeout(150); console.log("NKPREV:", await p.$eval("#toast, .toast", (e) => e.textContent).catch(() => "?"), await p.$$eval("[data-nky]", (x) => x.map((y) => y.textContent + y.getAttribute("aria-pressed")).join(",")));
+  const a0 = await p.$("[data-nkca='0']"); const v0 = await a0.inputValue(); const nv = Number(v0.replace(/\./g, "").replace(",", "."));
+  await a0.fill(String(Math.round(nv * 1.3)).replace(".", ",")); await a0.press("Tab"); await p.waitForTimeout(150);
+  const pop = p.waitForEvent("popup"); await p.click("[data-nkshow]"); const w = await pop; await w.waitForLoadState();
+  const tx = (await w.innerText("body")).replace(/\s+/g, " "); const i = tx.indexOf("Vergleich mit dem Vorjahr");
+  console.log("VORJAHR:", i >= 0 ? tx.slice(i, i + 260) : "fehlt"); if (i < 0 || !/Größte Änderungen/.test(tx)) errs.push("Vorjahresvergleich fehlt"); await w.close();
+}
+
 console.log("ERRORS:", errs.length ? errs.join("\n") : "none");
 await b.close();

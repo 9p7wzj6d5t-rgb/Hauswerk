@@ -40,7 +40,7 @@ function demo(){const d=demo0();const x=extraUnits();d.units.push(...x.units);d.
   d.units.forEach(u=>{const t=d.tenants.find(z=>z.id===u.tenant);u.tenancies=t?[{tenant:t.id,name:t.name,from:u.lease?.start||`${y-1}-01-01`,to:""}]:[];
     u.docs.forEach(doc=>{doc.scope=/Mietvertrag|Übergabe|Nebenkosten/.test(doc.t)?"tenancy":"unit";});});
   const egl=d.units.find(u=>u.id==="egl");egl.tenancies.unshift({tenant:null,name:"Herr Vogel",from:`${y-9}-05-01`,to:`${y-4}-03-15`,lease:{cold:610,nk:190}});
-  const ogl=d.units.find(u=>u.id==="ogl");ogl.tenancies=[{tenant:null,name:"Familie Roth",from:`${y-6}-10-01`,to:`${y}-08-31`,lease:{cold:640,nk:200}}];
+  const ogl=d.units.find(u=>u.id==="ogl");ogl.tenancies=[{tenant:null,name:"Familie Roth",from:`${y-6}-10-01`,to:`${y}-08-31`,lease:{cold:640,nk:200,deposit:1920}}];
   ogl.docs=[{t:"Übergabeprotokoll Auszug Familie Roth",d:`${y}-08-31`,scope:"tenancy"},{t:"Hausordnung",d:`${y-6}-09-01`,scope:"unit"}];
   d.unitLog=[
     {id:uid(),unit:"egl",date:`${y-8}-11-12`,kind:"Reparatur",title:"Heizkörper Wohnzimmer ausgetauscht",text:"Alter Rippenheizkörper undicht, ersetzt durch Kermi Typ 22.",by:"Sanitär Krüger"},
@@ -347,7 +347,7 @@ function unitDetail(u){
   if(tab==="mieter"){
     body=t?`<div class="pairs"><span>Mieter</span><b>${esc(t.name)}</b><span>E-Mail</span><b>${esc(t.email)}</b><span>Zugangscode</span><b class="mono">${esc(t.code)}</b><span>Zugriff</span><b>nur ${esc(u.name)} + Aushänge fürs Haus</b></div>${inviteBox(t)}
       <p class="small muted" style="margin:0">Der Mieter meldet sich mit dem Code oder dem Einladungslink an und sieht nur diese Wohnung.</p>
-      <div class="row"><button type="button" data-wgb="${u.id}">Wohnungsgeberbestätigung</button><button type="button" data-as="${t.id}">Als ${esc(t.name)} ansehen</button><button type="button" class="ghost" id="revoke">Zugang entziehen (Auszug)</button></div>`
+      <div class="row"><button type="button" data-movesend="${u.id}|Einzug">Umzugs-Checkliste Einzug senden</button><button type="button" data-movesend="${u.id}|Auszug">Checkliste Auszug senden</button></div><div class="row"><button type="button" data-wgb="${u.id}">Wohnungsgeberbestätigung</button><button type="button" data-as="${t.id}">Als ${esc(t.name)} ansehen</button><button type="button" class="ghost" id="revoke">Zugang entziehen (Auszug)</button></div>`
     :`<p style="margin:0">Diese Wohnung ist frei. Lade den neuen Mieter ein. Er bekommt einen Zugang nur für ${esc(u.name)}.</p>
       <div class="row"><button type="button" class="primary" data-newfor="${u.id}">Mieter anlegen und einladen</button></div>`;
   }
@@ -355,7 +355,9 @@ function unitDetail(u){
     body=l&&t?`<div class="pairs"><span>Kaltmiete</span><b>${eur(l.cold)}</b><span>Nebenkosten-Vorauszahlung</span><b>${eur(l.nk)}</b><span>Warmmiete</span><b>${eur(l.cold+l.nk)}</b><span>Kaution</span><b>${eur(l.deposit)}</b><span>Mietbeginn</span><b>${fmtD(l.start)}</b><span>Kündigungsfrist</span><b>${esc(l.notice)}</b><span>Art</span><b>${esc(l.type)}</b></div>
       ${l.next?`<div class="callout"><b>Erinnerung ${fmtD(l.next)}:</b> ${esc(l.nextText)}</div>`:""}
       <div class="row"><button type="button" data-file="${esc((u.docs.find(d=>/Mietvertrag/.test(d.t)&&d.file)||{}).file||"")}">Mietvertrag ansehen</button><span class="small muted">Der Mieter sieht den Vertrag nur zum Lesen.</span></div>`
-    :'<p class="muted" style="margin:0">Kein laufender Mietvertrag.</p>';}
+    :'<p class="muted" style="margin:0">Kein laufender Mietvertrag.</p>';
+    const past=(u.tenancies||[]).map((tc,i)=>({tc,i})).filter(x=>x.tc.to&&x.tc.to<=today());
+    if(past.length)body+=`<h3>Frühere Mieter und Kaution</h3>${past.map(({tc,i})=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(tc.name||"")}</div><div class="d">${fmtD(tc.from)} bis ${fmtD(tc.to)}${tc.kaution?` · Kaution abgerechnet am ${fmtD(tc.kaution.d)}`:""}</div></div><button type="button" data-kaution="${esc(u.id)}|${i}">Kaution abrechnen</button></div>${state.kaution===u.id+"|"+i?kautionForm(u,i):""}`).join("")}`;}
 
   if(tab==="zaehler") body=u.meters.map(m=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(m.type)}</div><div class="d"><span class="mono">${esc(m.no)}</span> · zuletzt ${m.readings.length?`${num(m.readings.at(-1).v,1)} ${esc(m.unit)} am ${fmtD(m.readings.at(-1).d)} (${esc(m.readings.at(-1).by)})`:"noch kein Stand"}</div></div><button type="button" data-chart="${u.id}|${m.id}">Grafik</button></div>`).join("");
   if(tab==="zaehler") body+=(u.meters.length?"":'<p class="muted small" style="margin:0">Noch keine Zähler.</p>')+meterForms(u.meters);
@@ -393,7 +395,7 @@ V["v-dmg"]=()=>{
   return `${one?backBar("Alle Schäden"):""}<h2>${one?"Schaden":"Schäden"}</h2>${list.map(d=>{const u=unitById(d.unit);const trade=AREA_TRADE[d.area]||"Sonstiges";const sugg=S.crafts.filter(c=>c.trade===trade);const cr=S.crafts.find(c=>c.id===d.craft);
     return `<section class="box"><div class="row spread"><div><h3>${esc(d.title)}</h3><div class="small muted">${u?`${esc(u.name)} · ${esc(tenantOf(u)?.name||"")}`:"Gemeinschaftsfläche"} · ${esc(d.area)} · ${esc(fmtT(d.at))}</div></div><span class="pill ${d.urgency==="dringend"?"p-bad":"p-mute"}">${esc(d.urgency)}</span></div>
       ${d.photo?`<button type="button" class="dphoto" data-photo="${d.id}"><img src="${esc(d.photo)}" alt="Foto vom Schaden"></button>`:""}
-      <p style="margin:0">${esc(d.desc)}</p>
+      <p style="margin:0">${esc(d.desc)}</p>${d.kind==="bkw"?bkwInfo(d)+bkwAdmin(d):""}${dmgDueHtml(d,false)}
       ${d.fromTask?`<div class="linked"><span class="lbl">Entstanden aus Aufgabe</span><b>${esc(S.assign.find(x=>x.id===d.fromTask)?.title||"")}</b><span class="small muted">gemeldet von ${esc(d.fromWho||"")} am ${esc(fmtT(d.at))}</span><button type="button" class="mini" data-openrep="a:${d.fromTask}">Bericht zur Aufgabe öffnen</button></div>`:""}
       <ol class="steps">${STATUSES.map(s=>{const hit=d.log.find(l=>l.s===s);return `<li class="${hit?"on":""}"><span></span><b>${esc(s)}</b><em>${hit?esc(fmtT(hit.at)):""}</em></li>`}).join("")}</ol>
       <div class="fields"><label style="flex:1 1 200px">Status<select data-status="${d.id}">${STATUSES.map(s=>`<option ${s===d.status?"selected":""}>${s}</option>`).join("")}</select></label>
@@ -469,7 +471,7 @@ V["v-craft"]=()=>{
 };
 
 /* ---------- tenant management ---------- */
-function endTenancy(t,date){const u=unitById(t.unit);t.active=false;t.out=date;if(!u)return;const tc=(u.tenancies||[]).find(x=>x.tenant===t.id&&!x.to);if(tc){tc.to=date;tc.lease=u.lease?{cold:u.lease.cold,nk:u.lease.nk}:null;}
+function endTenancy(t,date){const u=unitById(t.unit);t.active=false;t.out=date;if(!u)return;const tc=(u.tenancies||[]).find(x=>x.tenant===t.id&&!x.to);if(tc){tc.to=date;tc.lease=u.lease?{cold:u.lease.cold,nk:u.lease.nk,deposit:u.lease.deposit}:null;}
   S.unitLog.unshift({id:uid(),unit:u.id,date,kind:"Übergabe",title:`Auszug ${t.name}`,text:"Zugang beendet. Daten der Wohnung bleiben in der Lebensakte.",by:"Vermieter"});if(u.tenant===t.id){u.tenant=null;u.lease=null;}}
 function deleteTenant(t){const u=unitById(t.unit);const old=t.name;const anon="Ehemalige Mietpartei (gelöscht)";
   if(t.active) endTenancy(t,today());
@@ -973,6 +975,9 @@ V["t-flat"]=()=>{
     <div class="list">${u.docs.filter(d=>{const my=(u.tenancies||[]).find(t=>t.tenant===S.tenantView);return d.scope!=="tenancy"||!my||d.d>=addDays(my.from,-60)}).map(d=>`<div class="item" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="docic">${icon("units")}</span><div><div class="t">${esc(d.t)}</div><div class="d">${fmtD(d.d)}</div></div>${d.pp?`<button type="button" data-ppopen="${d.pp}">Öffnen</button>`:`<button type="button" data-file="${esc(d.file||"")}">Öffnen</button>`}</div>`).join("")}</div>
     <p class="small muted" style="margin:0">Nur zum Lesen. Änderungen am Vertrag laufen über deinen Vermieter.</p></section>
   ${tenantReports(u)}
+  <section class="box"><div class="row spread"><h3>Balkonkraftwerk</h3><button type="button" id="bkwbtn">${state.bkwNew?"Abbrechen":"Anmelden"}</button></div><p class="small muted" style="margin:0">${(()=>{const b=S.damages.filter(d=>d.unit===u.id&&d.kind==="bkw")[0];return b?(b.bkw?.decision?(b.bkw.decision.ok?"Dein Balkonkraftwerk ist genehmigt. Die Erlaubnis findest du oben bei den Dokumenten.":"Dein letzter Antrag wurde abgelehnt. Du kannst einen neuen stellen."):"Dein Antrag liegt beim Vermieter."):"Du willst Strom vom Balkon? Stell hier den Antrag. Der Vermieter muss ihn in der Regel erlauben.";})()}</p></section>
+  ${state.bkwNew?bkwForm():""}
+  <section class="box"><h3>Umzug</h3><details><summary class="small">Checkliste für deinen Auszug</summary><ol class="small">${moveChecklist(u,"Auszug").map(x=>`<li>${esc(x)}</li>`).join("")}</ol></details></section>
   <section class="box"><h3>Wohnungsakte</h3>${lifeHtml(u,true)}</section>
   <section class="box"><h3>Sicherungen deiner Wohnung</h3><div class="ftbl"><table class="keep"><thead><tr><th class="c-no">Nr.</th><th class="c-rt">Typ</th><th>Stromkreis</th></tr></thead><tbody>${u.circuits.map(c=>`<tr class="${c.fi?"isfi":""}"><td class="c-no">${esc(c.no)}</td><td class="c-rt">${esc(c.rating)}</td><td>${c.fi?'<span class="pill p-warn">FI-Schalter</span> ':""}${esc(c.label)}</td></tr>`).join("")}</tbody></table></div>
     <p class="small muted" style="margin:0">Der Sicherungskasten ist im Flur neben der Wohnungstür.</p></section>
@@ -1013,7 +1018,7 @@ V["t-dmg"]=()=>{
     return `${backBar("Alle Meldungen")}<div><div class="eyebrow">Meldung vom ${esc(fmtT(d.at))}</div><h2>${esc(d.title)}</h2></div>
     <section class="box"><div class="row" style="gap:8px"><span class="pill ${statusCls(d.status)}">${esc(d.status)}</span><span class="pill ${d.urgency==="dringend"?"p-bad":"p-mute"}">${esc(d.urgency)}</span><span class="pill p-mute">${esc(d.area)}</span></div>
       <ol class="steps">${STATUSES.map(st=>{const hit=d.log.find(l=>l.s===st);return `<li class="${hit?"on":""}"><span></span><b>${esc(st)}</b><em>${hit?esc(fmtT(hit.at)):""}</em></li>`}).join("")}</ol>
-      ${d.desc?`<p style="margin:0">${esc(d.desc)}</p>`:""}
+      ${d.desc?`<p style="margin:0">${esc(d.desc)}</p>`:""}${d.kind==="bkw"?bkwInfo(d)+(d.bkw?.decision?`<div class="callout ${d.bkw.decision.ok?"":"warnc"}">${d.bkw.decision.ok?"Genehmigt":"Abgelehnt"} am ${fmtD(d.bkw.decision.d)}${d.bkw.decision.why?`: ${esc(d.bkw.decision.why)}`:""}.</div>`:""):""}${dmgDueHtml(d,true)}
       ${d.photo?`<button type="button" class="dphoto" data-photo="${d.id}"><img src="${esc(d.photo)}" alt="Foto vom Schaden"></button>`:""}
       ${cr?`<div class="callout">Kümmert sich: <b>${esc(cr)}</b></div>`:isOpenD(d)?'<p class="small muted" style="margin:0">Dein Vermieter hat die Meldung erhalten und entscheidet, wer sich kümmert.</p>':""}
       ${d.jreport?`<div class="result"><div class="small muted">Bericht vom Hausmeister · ${esc(fmtT(d.jreport.at))}</div><p style="margin:0">${esc(d.jreport.text)}</p></div>`:""}
@@ -1071,12 +1076,12 @@ function fd(f){return Object.fromEntries(new FormData(f).entries())}
 function on(sel,ev,fn){document.querySelectorAll(sel).forEach(el=>el.addEventListener(ev,e=>fn(e,el)));}
 function setRole(v){ if(v==="landlord"||v==="owner"||v==="janitor"){S.role=v;} else {S.role="tenant";S.tenantView=v;} state.unit=null;state.mscan=null;save(); location.hash=""; render(); scrollTo(0,0); }
 function wire(){
-  wirePP();wireExtra();wireNK();wireFin();wireImp();wireSolar();wirePflicht();wireOp();
+  wirePP();wireExtra();wireNK();wireFin();wireImp();wireSolar();wirePflicht();wireOp();wireMieter();
   on("[data-unit]","click",(e,b)=>{state.unit=b.dataset.unit;state.unitTab="akte";state.lf="";render();});
   on("#back","click",()=>{state.unit=null;render();});
   on("[data-utab]","click",(e,b)=>{state.unitTab=b.dataset.utab;render();});
   on("[data-as]","click",(e,b)=>{toast("Ansicht gewechselt: Mieter");setRole(b.dataset.as);});
-  on("#revoke","click",()=>{const u=unitById(state.unit);const t=tenantOf(u);change(()=>{t.active=false;const tc=(u.tenancies||[]).find(x=>x.tenant===t.id&&!x.to);if(tc){tc.to=today();tc.lease=u.lease?{cold:u.lease.cold,nk:u.lease.nk}:null;}S.unitLog.unshift({id:uid(),unit:u.id,date:today(),kind:"Übergabe",title:`Auszug ${t.name}`,text:"Zugang beendet. Daten der Wohnung bleiben in der Lebensakte.",by:"Vermieter"});u.tenant=null;u.lease=null;});toast(`Zugang für ${t.name} entzogen. Die Wohnungsakte bleibt erhalten.`);});
+  on("#revoke","click",()=>{const u=unitById(state.unit);const t=tenantOf(u);change(()=>{t.active=false;const tc=(u.tenancies||[]).find(x=>x.tenant===t.id&&!x.to);if(tc){tc.to=today();tc.lease=u.lease?{cold:u.lease.cold,nk:u.lease.nk,deposit:u.lease.deposit}:null;}S.unitLog.unshift({id:uid(),unit:u.id,date:today(),kind:"Übergabe",title:`Auszug ${t.name}`,text:"Zugang beendet. Daten der Wohnung bleiben in der Lebensakte.",by:"Vermieter"});u.tenant=null;u.lease=null;});toast(`Zugang für ${t.name} entzogen. Die Wohnungsakte bleibt erhalten.`);});
   on("#f-invite","submit",(e,f)=>{e.preventDefault();const d=fd(f);const u=unitById(state.unit);const code="HW-"+Math.random().toString(36).slice(2,6).toUpperCase();const t={id:"t"+uid(),name:d.name,email:d.email,unit:u.id,code,active:true};
     change(()=>{S.tenants.push(t);u.tenant=t.id;u.lease={cold:620,nk:190,deposit:1860,start:today(),notice:"3 Monate",type:"Standard",next:"",nextText:""};u.tenancies=u.tenancies||[];u.tenancies.push({tenant:t.id,name:t.name,from:today(),to:""});S.unitLog.unshift({id:uid(),unit:u.id,date:today(),kind:"Übergabe",title:`Einzug ${t.name}`,text:"Zugang eingerichtet.",by:"Vermieter"});u.docs.push({t:"Mietvertrag",d:today(),scope:"tenancy"});});toast(`Einladung an ${d.email} verschickt. Code ${code}.`);});
   on("[data-chart]","click",(e,b)=>{const [u,m]=b.dataset.chart.split("|");state.meterId=m;location.hash="v-meter";});
@@ -1487,6 +1492,7 @@ function nkLetter(r,P,h){const u=r.u;const due=addDays(P.to,365);return `<!docty
   <tr><td colspan="3">Ihre Vorauszahlungen</td><td class="n">${eur(r.paid)}</td></tr>
   <tr class="sum"><td colspan="3">${r.diff>=0?"Guthaben für Sie":"Nachzahlung"}</td><td class="n">${eur(Math.abs(r.diff))}</td></tr></tbody></table>
   <p>${r.diff>=0?"Das Guthaben überweisen wir Ihnen in den nächsten Wochen oder verrechnen es mit der nächsten Miete.":"Bitte überweisen Sie die Nachzahlung innerhalb von 30 Tagen nach Erhalt dieser Abrechnung."}</p>
+  ${nkCompareHtml(r,P,h)}
   ${co2Letter(P,h,r)}
   <p style="font-size:12px;color:#555">Die Belege können Sie nach Absprache einsehen. Einwendungen gegen diese Abrechnung sind spätestens zwölf Monate nach Zugang mitzuteilen (§ 556 Abs. 3 BGB). Bei Heiz- und Warmwasserkosten wurden ${esc(String(P.varShare))} % nach Verbrauch und der Rest nach Wohnfläche verteilt (HeizkostenV).</p>
   <p style="font-size:12px;color:#555">Erstellt mit Hauswerk am ${fmtD(today())}. Abrechnungsfrist: Diese Abrechnung muss Ihnen bis ${fmtD(due)} zugehen.</p></body></html>`;}
@@ -1864,5 +1870,85 @@ function wireOp(){
   on("[data-opform]","submit",async(e,f)=>{e.preventDefault();const d=fd(f);const mods=d.fixed?Object.keys(MODULES).filter(k=>d["m_"+k]):null;
     try{await BE.opSet(f.dataset.opform,mods,d.plan,d.until,Number(d.units)||0);state.opList=await BE.opList();render();toast("Freischaltung gespeichert.");}catch(err){toast("Nicht gespeichert: "+(err.message||err));}});
 }
+/* ================= Für Mieter: Fristen, Balkonkraftwerk, Vorjahresvergleich, Kaution, Umzug ================= */
+// Rückmeldefrist je Meldung: dringend 1 Tag, sonst 7 Tage bis zur ersten Reaktion des Vermieters
+const dmgDue=d=>d.at+(d.urgency==="dringend"?1:7)*864e5;
+const remindText=d=>`Erinnerung zu meiner Meldung „${d.title}“`;
+const dmgReminded=d=>Math.max(0,...S.messages.filter(m=>m.unit===d.unit&&m.from==="tenant"&&String(m.text||"").startsWith(remindText(d))).map(m=>m.at));
+const dmgLate=d=>d.status==="gemeldet"&&Date.now()>dmgDue(d)&&d.kind!=="bkw";
+function dmgDueHtml(d,forTenant){if(d.status!=="gemeldet"||d.kind==="bkw")return "";const late=dmgLate(d);const due=fmtD(iso(new Date(dmgDue(d))));
+  if(!forTenant)return late?`<span class="pill p-bad">Rückmeldung überfällig seit ${due}</span>`:`<span class="pill p-mute">Rückmeldung bis ${due}</span>`;
+  return `<div class="callout ${late?"warnc":""}">${late?`Dein Vermieter hätte bis ${due} reagieren sollen.${dmgReminded(d)?` Erinnert am ${fmtD(iso(new Date(dmgReminded(d))))}.`:""}`:`Rückmeldung erwartet bis ${due}.`}
+    ${late&&Date.now()-dmgReminded(d)>3*864e5?`<div class="row" style="margin-top:8px"><button type="button" class="mini primary" data-dremind="${esc(d.id)}">Freundlich erinnern</button></div>`:""}</div>`;}
+// Balkonkraftwerk (§ 554 BGB): Antrag des Mieters, Entscheidung des Vermieters
+const BKW_MOUNT=["Am Geländer innen","Am Geländer außen","Auf dem Balkonboden","An der Wand","Im Garten oder auf der Terrasse"];
+function bkwForm(){return `<section class="box"><h3>Balkonkraftwerk anmelden</h3><p class="small muted" style="margin:0">Du hast als Mieter einen Anspruch auf Erlaubnis (§ 554 BGB), solange es dem Vermieter zumutbar ist. Steckersolargeräte haben höchstens 800 W Wechselrichter- und 2.000 Wp Modulleistung.</p>
+  <form class="add" id="f-bkw" style="border:0;padding:0"><label style="flex:1 1 160px">Wechselrichter in W<input name="w" type="number" min="1" max="800" required value="800"></label><label style="flex:1 1 160px">Module in Wp<input name="wp" type="number" min="1" max="2000" required value="900"></label>
+  <label style="flex:2 1 220px">Montage<select name="mount">${BKW_MOUNT.map(m=>`<option>${m}</option>`).join("")}</select></label><label style="flex:2 1 220px">Gerät, Hersteller<input name="dev" placeholder="z. B. Anker Solix, 2 × 450 Wp"></label>
+  <label style="flex:1 1 200px">Anschluss<select name="plug"><option>Schuko-Steckdose</option><option>Einspeisesteckdose (Wieland)</option></select></label><label class="small" style="flex:1 1 100%"><input type="checkbox" name="ins" required> Meine Haftpflichtversicherung deckt das Gerät ab.</label>
+  <label style="flex:1 1 100%">Hinweise<input name="note" placeholder="z. B. Befestigung mit Halterung ohne Bohren"></label><button class="primary" type="submit">Antrag senden</button></form></section>`;}
+function bkwInfo(d){const b=d.bkw||{};return `<div class="pairs"><span>Wechselrichter</span><b>${num(b.w)} W</b><span>Module</span><b>${num(b.wp)} Wp</b><span>Montage</span><b>${esc(b.mount||"")}</b><span>Gerät</span><b>${esc(b.dev||"–")}</b><span>Anschluss</span><b>${esc(b.plug||"")}</b><span>Haftpflicht</span><b>${b.ins?"ja":"nein"}</b></div>${b.note?`<p class="small" style="margin:0">${esc(b.note)}</p>`:""}`;}
+const BKW_COND=["Fachgerechte, sturmsichere Befestigung ohne Beschädigung der Bausubstanz","Keine Blendung oder Beeinträchtigung von Nachbarn","Anmeldung im Marktstammdatenregister durch den Mieter","Haftpflichtversicherung für das Gerät während der ganzen Mietzeit","Rückbau und Wiederherstellung des alten Zustands beim Auszug"];
+function bkwAdmin(d){const b=d.bkw||{};if(b.decision)return `<div class="callout ${b.decision.ok?"":"warnc"}">${b.decision.ok?"Genehmigt":"Abgelehnt"} am ${fmtD(b.decision.d)}${b.decision.why?`: ${esc(b.decision.why)}`:""}.</div>`;
+  return `<div class="callout"><b>Antrag Balkonkraftwerk.</b> Der Mieter hat einen Anspruch auf Erlaubnis; ablehnen darfst du nur, wenn es dir im Einzelfall unzumutbar ist. Eine rein optische Veränderung reicht laut BGH (25.11.2026, VIII ZR 248/25) nicht.</div>
+  <form class="add" data-bkwform="${esc(d.id)}" style="border:0;padding:0"><fieldset style="border:0;padding:0;margin:0;flex:1 1 100%"><legend class="small muted">Auflagen in der Erlaubnis</legend>${BKW_COND.map((c,i)=>`<label class="small" style="display:block"><input type="checkbox" name="c${i}" checked> ${esc(c)}</label>`).join("")}</fieldset>
+  <label style="flex:1 1 100%">Begründung, falls Ablehnung<input name="why"></label><button type="submit" class="primary" name="ok" value="1">Genehmigen</button><button type="submit" name="ok" value="0">Ablehnen</button></form>`;}
+function bkwLetter(d,u,cond){const b=d.bkw||{};return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Erlaubnis Balkonkraftwerk</title><style>body{font:15px/1.6 -apple-system,Segoe UI,sans-serif;max-width:720px;margin:30px auto;padding:0 20px}</style></head><body>
+  <p>${esc(S.house.name||"")}<br>${esc(street())}, ${esc(S.house.city||"")}</p><p>An: ${esc(tenantOf(u)?.name||"")}<br>${esc(street())} ${esc(u.hnr)}, ${esc(short(u))}</p>
+  <h1 style="font-size:20px">Erlaubnis für ein Steckersolargerät</h1><p>Wir erlauben Ihnen den Betrieb des beantragten Steckersolargeräts (${num(b.w)} W Wechselrichter, ${num(b.wp)} Wp Module, Montage: ${esc(b.mount||"")}) an Ihrer Wohnung.</p>
+  ${cond.length?`<p>Die Erlaubnis gilt mit diesen Auflagen:</p><ul>${cond.map(c=>`<li>${esc(c)}</li>`).join("")}</ul>`:""}<p>${fmtD(today())}</p></body></html>`;}
+// Nebenkosten: Vergleich mit dem Vorjahr je Kostenart
+function nkPrevItems(r,P,h){const y=Number(P.from.slice(0,4));const prev=nkState().periods[(y-1)+"|"+h];if(!prev||!prev.costs?.length)return null;
+  const R=nkCalc(prev,h);const s=R.slots.find(x=>!x.vacant&&x.tenantId===r.tenantId&&x.u.id===r.u.id);if(!s)return null;const scale=r.days&&s.days?r.days/s.days:1;
+  return Object.fromEntries(s.items.map(i=>[i.kind,{share:i.share*scale,amount:i.amount}]));}
+function nkCompareHtml(r,P,h){const prev=nkPrevItems(r,P,h);if(!prev)return "";const rows=r.items.map(i=>{const p=prev[i.kind];const d=p?i.share-p.share:null;const pct=p&&p.share>0?d/p.share*100:null;return {i,p,d,pct};});
+  const big=rows.filter(x=>x.pct!=null&&Math.abs(x.pct)>=10).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d));
+  return `<h2 style="font-size:16px">Vergleich mit dem Vorjahr</h2>${big.length?`<p><b>Größte Änderungen:</b> ${big.slice(0,3).map(x=>`${esc(x.i.kind)} ${x.d>0?"+":""}${eur(x.d)} (${x.pct>0?"+":""}${num(x.pct)} %${x.p?`; Kosten des Hauses ${eur(x.p.amount)} → ${eur(x.i.amount)}`:""})`).join("; ")}.</p>`:"<p>Keine Kostenart hat sich um 10 % oder mehr verändert.</p>"}
+  <table><thead><tr><th>Kostenart</th><th class="n">Vorjahr</th><th class="n">Dieses Jahr</th><th class="n">Änderung</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x.i.kind)}</td><td class="n">${x.p?eur(x.p.share):"neu"}</td><td class="n">${eur(x.i.share)}</td><td class="n">${x.pct!=null?`${x.pct>0?"+":""}${num(x.pct)} %`:"–"}</td></tr>`).join("")}</tbody></table>
+  <p style="font-size:12px;color:#555">Bei unterschiedlich langer Mietzeit ist das Vorjahr auf die gleiche Zahl von Tagen umgerechnet.</p>`;}
+// Kautionsabrechnung nach dem Auszug
+function kautionForm(u,i){const tc=u.tenancies[i];const K=tc.kaution||{};const dep=Number(tc.lease?.deposit??(tc.lease?.cold?tc.lease.cold*3:0))||0;
+  const defects=S.damages.filter(d=>d.unit===u.id&&/Auszug/.test(d.desc||"")&&tc.to&&d.at>=D(tc.to).getTime()-30*864e5);
+  return `<section class="box"><h3>Kautionsabrechnung: ${esc(tc.name||"")}</h3><form class="add" data-kform="${esc(u.id)}|${i}" style="border:0;padding:0">
+    <label style="flex:1 1 160px">Kaution €<input name="dep" inputmode="decimal" value="${esc(String(K.dep??dep).replace(".",","))}"></label><label style="flex:1 1 160px">Zinsen €<input name="int" inputmode="decimal" value="${esc(String(K.int??"0").replace(".",","))}"></label>
+    <label style="flex:1 1 200px">Einbehalt für ausstehende Nebenkosten €<input name="nk" inputmode="decimal" value="${esc(String(K.nk??"0").replace(".",","))}"></label>
+    <label style="flex:1 1 100%">Abzüge, je Zeile „Grund; Betrag“<textarea name="ded" rows="3" style="width:100%">${esc(K.ded??defects.map(d=>`${d.title}; 0`).join("\n"))}</textarea></label>
+    <button class="primary" type="submit">Abrechnung erstellen</button></form><p class="small muted" style="margin:0">Nur nachgewiesene Schäden über normale Abnutzung hinaus dürfen abgezogen werden. Den Rest zahlst du zügig aus; für ausstehende Nebenkosten darfst du einen angemessenen Teil bis zur Abrechnung einbehalten.</p></section>`;}
+function kautionLetter(u,tc,K){const ded=String(K.ded||"").split("\n").map(l=>l.split(";")).filter(x=>x[0]&&x[0].trim()).map(([t,a])=>({t:t.trim(),a:parseAmt(a)||0}));
+  const sumD=ded.reduce((s,x)=>s+x.a,0);const pay=(K.dep||0)+(K.int||0)-sumD-(K.nk||0);
+  return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Kautionsabrechnung</title><style>body{font:15px/1.6 -apple-system,Segoe UI,sans-serif;max-width:720px;margin:30px auto;padding:0 20px}table{width:100%;border-collapse:collapse}td{padding:6px 8px;border-bottom:1px solid #ddd}td.n{text-align:right}.s td{font-weight:700;border-top:2px solid #111}</style></head><body>
+  <p>${esc(S.house.name||"")}<br>${esc(street())}, ${esc(S.house.city||"")}</p><p>An: ${esc(tc.name||"")}</p><h1 style="font-size:20px">Abrechnung der Mietkaution</h1><p>Mietverhältnis ${esc(street())} ${esc(u.hnr)}, ${esc(short(u))}, ${fmtD(tc.from)} bis ${fmtD(tc.to)}</p>
+  <table><tbody><tr><td>Kaution</td><td class="n">${eur(K.dep)}</td></tr><tr><td>Zinsen</td><td class="n">${eur(K.int)}</td></tr>${ded.map(x=>`<tr><td>abzüglich ${esc(x.t)}</td><td class="n">−${eur(x.a)}</td></tr>`).join("")}
+  ${K.nk?`<tr><td>vorläufiger Einbehalt für die ausstehende Nebenkostenabrechnung</td><td class="n">−${eur(K.nk)}</td></tr>`:""}<tr class="s"><td>Auszahlung an Sie</td><td class="n">${eur(Math.max(0,pay))}</td></tr></tbody></table>
+  ${pay<0?`<p>Es bleibt ein offener Betrag von ${eur(-pay)}.</p>`:""}${K.nk?"<p>Über den Einbehalt rechnen wir mit der nächsten Nebenkostenabrechnung ab.</p>":""}<p>Bitte nennen Sie uns Ihre Bankverbindung für die Auszahlung, falls sie sich geändert hat.</p><p>${fmtD(today())}</p></body></html>`;}
+// Umzugs-Checkliste mit Zählerdaten
+function moveChecklist(u,kind){const ms=u.meters.map(m=>{const r=[...(m.readings||[])].sort((a,b)=>b.d.localeCompare(a.d))[0];return `${m.type} Zähler ${m.no}${r?`, letzter Stand ${num(r.v,1)} am ${fmtD(r.d)}`:""}`;});
+  const ein=kind!=="Auszug";return [
+    ein?"Wohnung beim Bürgeramt innerhalb von 2 Wochen anmelden; die Wohnungsgeberbestätigung bekommst du von uns":"Neue Wohnung beim Bürgeramt anmelden (innerhalb von 2 Wochen)",
+    ein?"Stromvertrag ab Einzugstag abschließen, mit Zählernummer und Zählerstand vom Übergabetag":"Strom beim Anbieter zum Auszugstag abmelden, und zwar vorher: seit dem 24-Stunden-Wechsel geht das nicht mehr rückwirkend",
+    ...ms.map(x=>x),
+    ein?"Internet rechtzeitig bestellen (Anschluss oft 2 bis 4 Wochen Vorlauf)":"Internet kündigen oder umziehen lassen",
+    "Rundfunkbeitrag ummelden (rundfunkbeitrag.de)","Nachsendeauftrag bei der Post einrichten",ein?"Hausratversicherung auf die neue Adresse umstellen":"Schlüssel vollständig zur Übergabe mitbringen"];}
+function moveMsg(u,kind){return `Umzugs-Checkliste (${kind}) für ${short(u)}: `+moveChecklist(u,kind).map((x,i)=>`${i+1}. ${x}`).join(" ");}
+function wireMieter(){
+  on("[data-dremind]","click",(e,b)=>{const d=S.damages.find(x=>x.id===b.dataset.dremind);if(!d)return;
+    change(()=>{S.messages.push({id:BE.uuid(),unit:d.unit,from:"tenant",text:`${remindText(d)} vom ${fmtD(iso(new Date(d.at)))}: Bisher habe ich keine Rückmeldung. Danke fürs Kümmern!`,at:Date.now(),unread:true});});toast("Erinnerung an deinen Vermieter gesendet.");});
+  on("#bkwbtn","click",()=>{state.bkwNew=!state.bkwNew;render();});
+  on("#f-bkw","submit",(e,f)=>{e.preventDefault();const d=fd(f);const u=myUnit();
+    change(()=>{S.damages.unshift({id:uid(),kind:"bkw",unit:u.id,title:"Antrag Balkonkraftwerk",desc:`${d.w} W, ${d.wp} Wp, ${d.mount}`,area:"Balkon",urgency:"normal",status:"gemeldet",at:Date.now(),craft:"",photo:"",log:[{s:"gemeldet",at:Date.now()}],bkw:{w:Number(d.w),wp:Number(d.wp),mount:d.mount,dev:d.dev||"",plug:d.plug,ins:!!d.ins,note:d.note||""}});state.bkwNew=false;});
+    toast("Antrag gesendet. Du findest ihn unter Meldungen.");});
+  on("[data-bkwform]","submit",(e,f)=>{e.preventDefault();const ok=e.submitter?.value==="1";const d=S.damages.find(x=>x.id===f.dataset.bkwform);const v=fd(f);const u=unitById(d.unit);
+    if(!ok&&!String(v.why||"").trim()){toast("Bitte eine Begründung angeben. Ablehnen geht nur, wenn es dir unzumutbar ist.");return;}
+    const cond=BKW_COND.filter((c,i)=>v["c"+i]);
+    change(()=>{d.bkw.decision={ok,d:today(),why:ok?"":v.why,cond};d.status="erledigt";d.log.push({s:"erledigt",at:Date.now()});
+      if(ok&&u){const html=bkwLetter(d,u,cond);u.docs.push({id:BE.uuid(),t:"Erlaubnis Balkonkraftwerk",d:today(),scope:"tenancy",file:"data:text/html;base64,"+btoa(unescape(encodeURIComponent(html)))});}
+      S.messages.push({id:BE.uuid(),unit:d.unit,from:"landlord",text:ok?`Dein Balkonkraftwerk ist genehmigt${cond.length?" mit Auflagen":""}. Die Erlaubnis liegt unter „Meine Wohnung“. Bitte melde das Gerät im Marktstammdatenregister an.`:`Dein Antrag für das Balkonkraftwerk ist leider abgelehnt: ${v.why}`,at:Date.now(),unreadT:true});});
+    toast(ok?"Genehmigt, Erlaubnis an den Mieter gesendet.":"Ablehnung gesendet.");});
+  on("[data-kaution]","click",(e,b)=>{state.kaution=state.kaution===b.dataset.kaution?null:b.dataset.kaution;render();});
+  on("[data-kform]","submit",(e,f)=>{e.preventDefault();const [uidU,i]=f.dataset.kform.split("|");const u=unitById(uidU);const tc=u.tenancies[Number(i)];const v=fd(f);
+    const K={dep:parseAmt(v.dep)||0,int:parseAmt(v.int)||0,nk:parseAmt(v.nk)||0,ded:v.ded||"",d:today()};change(()=>{tc.kaution=K;});openHtml(kautionLetter(u,tc,K));});
+  on("[data-movesend]","click",(e,b)=>{const [uidU,kind]=b.dataset.movesend.split("|");const u=unitById(uidU);change(()=>S.messages.push({id:BE.uuid(),unit:u.id,from:"landlord",text:moveMsg(u,kind),at:Date.now(),unreadT:true}));toast("Umzugs-Checkliste an den Mieter gesendet.");});
+}
+
 S=blank();
 boot();

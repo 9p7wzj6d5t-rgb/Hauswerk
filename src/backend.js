@@ -231,7 +231,7 @@ function build({ prop, shared, units, tens, items, adm }, place) {
       ...u.data, id: u.id, hnr: u.hnr,
       tenant: act ? act.id : null,
       lease: act ? act.data?.lease || null : null,
-      tenancies: ts.map((t) => ({ tenant: t.data?.ghost ? null : t.id, id: t.id, name: t.name, from: t.starts_on || "", to: t.ends_on || "", lease: t.active ? undefined : t.data?.lease || null, deleted: !!t.data?.deleted })),
+      tenancies: ts.map((t) => ({ tenant: t.data?.ghost ? null : t.id, id: t.id, name: t.name, from: t.starts_on || "", to: t.ends_on || "", lease: t.active ? undefined : t.data?.lease || null, deleted: !!t.data?.deleted, kaution: t.data?.kaution || undefined })),
     };
     unit.docs = [...(unit.docs || []), ...(docsByUnit[u.id] || [])];
     S.units.push(unit);
@@ -293,7 +293,7 @@ function serialize(S, { kind }) {
           id: tid, property_id: ctx.pid, unit_id: id, name: tc.name || t?.name || "",
           email: t?.email || null, phone: t?.phone || null, code: t?.code || null, active,
           starts_on: tc.from || null, ends_on: tc.to || null,
-          data: { lease: active ? lease || null : tc.lease || null, out: t?.out || "", ghost: !tc.tenant, deleted: !!tc.deleted },
+          data: { lease: active ? lease || null : tc.lease || null, out: t?.out || "", ghost: !tc.tenant, deleted: !!tc.deleted, kaution: tc.kaution || null },
         });
       }
       for (const d of u.docs || []) if (d.scope === "tenancy") {
