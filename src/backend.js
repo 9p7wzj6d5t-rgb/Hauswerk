@@ -94,14 +94,14 @@ export async function exportData() {
 export async function myPlaces() {
   const uid = ctx.user.id;
   const [m, t] = await Promise.all([
-    sb.from("memberships").select("property_id, role, name").eq("user_id", uid),
+    sb.from("memberships").select("property_id, role, name, unit_ids").eq("user_id", uid),
     sb.from("tenancies").select("id, property_id, unit_id, name").eq("user_id", uid).eq("active", true),
   ]);
   if (m.error) throw m.error; if (t.error) throw t.error;
   const ids = [...new Set([...m.data.map((x) => x.property_id), ...t.data.map((x) => x.property_id)])];
   const props = ids.length ? (await sb.from("property_shared").select("id, kind, name, street, city").in("id", ids)).data || [] : [];
   return [
-    ...m.data.map((x) => ({ pid: x.property_id, role: x.role, name: props.find((p) => p.id === x.property_id)?.name || "", kind: props.find((p) => p.id === x.property_id)?.kind })),
+    ...m.data.map((x) => ({ pid: x.property_id, role: x.role, units: x.unit_ids || [], name: props.find((p) => p.id === x.property_id)?.name || "", kind: props.find((p) => p.id === x.property_id)?.kind })),
     ...t.data.map((x) => ({ pid: x.property_id, role: "tenant", tenancy: x.id, name: props.find((p) => p.id === x.property_id)?.name || "", kind: props.find((p) => p.id === x.property_id)?.kind })),
   ];
 }
@@ -120,9 +120,9 @@ export async function createProperty(kind, f, S) {
   await push(S);
   return pid;
 }
-export async function createInvite(role, name) {
+export async function createInvite(role, name, unitIds) {
   const code = "HM-" + Math.random().toString(36).slice(2, 7).toUpperCase();
-  const { error } = await sb.from("invites").insert({ code, property_id: ctx.pid, role, name: name || "", created_by: ctx.user.id });
+  const { error } = await sb.from("invites").insert({ code, property_id: ctx.pid, role, name: name || "", created_by: ctx.user.id, ...(unitIds && unitIds.length ? { unit_ids: unitIds } : {}) });
   if (error) throw error;
   return code;
 }
@@ -172,13 +172,14 @@ export async function load(pid) {
   ctx.pid = place.pid; ctx.memberRole = place.role; ctx.tenancyId = place.tenancy || null; ctx.kind = place.kind; ctx.mode = "live";
   localStorage.setItem("hw.pid", ctx.pid);
 
-  const staff = place.role !== "tenant";
+  const eig = place.role === "eigentuemer";
+  const staff = place.role !== "tenant" && !eig;
   const adminRole = place.role === "owner" || place.role === "manager";
   const [prop, shared, units, tens, items, padm] = await Promise.all([
     staff ? sb.from("properties").select("*").eq("id", ctx.pid).single() : Promise.resolve({ data: null }),
     sb.from("property_shared").select("*").eq("id", ctx.pid).single(),
     sb.from("units").select("*").eq("property_id", ctx.pid).order("created_at").order("id"),
-    sb.from(place.role === "janitor" ? "tenancy_staff" : "tenancies").select("*").eq("property_id", ctx.pid),
+    eig ? Promise.resolve({ data: [] }) : sb.from(place.role === "janitor" ? "tenancy_staff" : "tenancies").select("*").eq("property_id", ctx.pid),
     sb.from("items").select("*").eq("property_id", ctx.pid).order("created_at"),
     adminRole ? sb.from("property_admin").select("data").eq("property_id", ctx.pid) : Promise.resolve({ data: [] }),
   ]);
@@ -207,7 +208,7 @@ function build({ prop, shared, units, tens, items, adm }, place) {
     house: { ...(src.house || {}), name: shared.name, street: shared.street, postcode: shared.postcode, town: shared.city, city: [shared.postcode, shared.city].filter(Boolean).join(" ") },
     units: [], tenants: [],
     houseMeters: src.houseMeters || [],
-    notices: it("notice"), messages: it("message"), damages: it("damage"),
+    notices: it("notice"), messages: it("message"), damages: it("damage"), wegDocs: it("weg_doc"),
     assign: it("task"), reports: it("report"), unitLog: it("unit_log"), protocols: it("protocol"),
     cleaning: it("cleaning")[0] || { areas: ["Treppenhaus"], rhythm: 1, winter: false, overrides: {}, done: {}, swaps: [] },
     waste: src.waste || defaults.waste(),
@@ -248,7 +249,9 @@ function build({ prop, shared, units, tens, items, adm }, place) {
   }
   if (S.cleaning.roster) { const order = Object.values(S.cleaning.roster).flat().map((r) => r.id); S.units.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); }
   const name = ctx.user?.user_metadata?.name || ctx.user?.email?.split("@")[0] || "";
-  const role = place.role === "tenant" ? "tenant" : place.role === "janitor" ? "janitor" : ctx.kind === "eigenheim" ? "owner" : "landlord";
+  const eig = place.role === "eigentuemer";
+  const role = place.role === "tenant" ? "tenant" : place.role === "janitor" ? "janitor" : eig ? "eigner" : ctx.kind === "eigenheim" ? "owner" : "landlord";
+  if (eig) S.ownedUnits = place.units || [];
   S.role = role;
   S.tenantView = place.tenancy || S.tenants.find((t) => t.active)?.id || null;
   S.session = { role, name: role === "tenant" ? S.tenants.find((t) => t.id === place.tenancy)?.name || name : role === "janitor" ? S.janitor.name || name : name, email: ctx.user?.email || "", tenantId: place.tenancy || null, at: Date.now(), live: true };
@@ -307,6 +310,7 @@ function serialize(S, { kind }) {
     add("notice", S.notices, (n) => ({ hnr: n.hnr || null }));
     add("message", S.messages, (m) => ({ unit_id: m.unit, tenancy_id: tenancyAtDate(S, m.unit, iso(new Date(m.at))) }));
     add("damage", S.damages, (d) => ({ unit_id: d.unit || null }));
+    add("weg_doc", S.wegDocs, (d) => ({ unit_id: d.unit || null }));
     add("task", S.assign, (a) => ({ unit_id: a.unit || null, to_janitor: a.to === "janitor" }));
     add("report", S.reports, () => ({}));
     add("unit_log", S.unitLog, (e) => {
@@ -376,6 +380,7 @@ async function signFiles(rows) {
 const KIND_OK = {
   tenant: ["message", "damage", "task", "cleaning"],
   janitor: ["damage", "task", "report"],
+  eigentuemer: ["damage"],
 };
 async function push(S) {
   const ser = serialize(S, { kind: ctx.kind });

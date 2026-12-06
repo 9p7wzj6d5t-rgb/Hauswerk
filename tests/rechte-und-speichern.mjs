@@ -249,4 +249,30 @@ r = await BE.load();
 ok(r.S.role === "landlord" && r.S.units.length >= 3, "Eingeladene Verwaltung sieht alles wie der Vermieter");
 const mem = await BE.listMembers();
 ok(mem.some((m) => m.role === "manager" && m.name === "Frau Kranz"), "Zugangsliste zeigt die neue Verwaltung");
+// 12) Eigentümer einer WEG: eigener Zugang, nur eigene Unterlagen
+UID = users.L; await BE.currentUser(); r = await BE.load(); S = r.S;
+S.wegDocs = [
+  { id: "weg:t:plan:2026:a1", kind: "plan", y: "2026", unit: "a1", t: "Wirtschaftsplan 2026", d: "2026-12-06", html: "<p>a1</p>", info: { month: 120 } },
+  { id: "weg:t:plan:2026:a2", kind: "plan", y: "2026", unit: "a2", t: "Wirtschaftsplan 2026", d: "2026-12-06", html: "<p>a2</p>", info: { month: 99 } },
+  { id: "weg:t:res:alle", kind: "res", y: "alle", unit: null, t: "Beschluss-Sammlung", d: "2026-12-06", html: "<p>res</p>", info: { rows: [] } },
+];
+S.weg = { on: true, owners: { a1: { name: "Eheleute Muster", mea: 400 } } };
+lastErr = null; await BE.save(S); ok(!lastErr, "Verwaltung sendet Unterlagen an Eigentümer");
+const ecode = await BE.createInvite("eigentuemer", "Eheleute Muster", ["a1"]);
+await pool.query("insert into auth.users(id,email) values ('66666666-6666-6666-6666-666666666666','e@x.de') on conflict do nothing");
+UID = "66666666-6666-6666-6666-666666666666"; await BE.currentUser();
+await BE.acceptCode(ecode, "Eheleute Muster");
+r = await BE.load(); const E = r.S;
+ok(E.role === "eigner" && E.ownedUnits.join() === "a1", "Eigentümer angemeldet, gehört Wohnung a1");
+ok(E.wegDocs.length === 2 && E.wegDocs.some((d) => d.unit === "a1") && !E.wegDocs.some((d) => d.unit === "a2"), "Eigentümer sieht nur eigene Unterlagen und die Beschluss-Sammlung");
+ok(E.units.filter((u) => !u.pseudo).map((u) => u.id).join() === "a1" && E.tenants.length === 0, "Eigentümer sieht keine fremden Wohnungen und keine Mieter");
+ok(!E.weg?.owners?.a1 && !E.fin?.tx?.length, "Eigentümer sieht keine Verwaltungsdaten (Anteile, Finanzen)");
+const eTen = await q("select * from tenancies"); const eMsg = await q("select * from items where kind = 'message'");
+ok((eTen.data || []).length === 0 && (eMsg.data || []).length === 0, "Eigentümer liest keine Mietverhältnisse und keine Mieter-Nachrichten");
+E.damages.unshift({ id: "edm1", kind: "weg", byOwner: true, unit: null, title: "Haustür klemmt", desc: "", area: "Treppenhaus", urgency: "normal", status: "gemeldet", at: Date.now(), craft: "", photo: "", log: [{ s: "gemeldet", at: Date.now() }] });
+lastErr = null; await BE.save(E); ok(!lastErr, "Eigentümer meldet Schaden am Gemeinschaftseigentum");
+const fakeDoc = await q("insert into items(id, property_id, kind, data) values ('x1', $1, 'weg_doc', '{}')", [pidRow.id]);
+ok(!!fakeDoc.error, "Eigentümer kann keine Unterlagen anlegen");
+UID = users.L; await BE.currentUser(); r = await BE.load();
+ok(r.S.damages.some((d) => d.id === "edm1"), "Verwaltung sieht die Meldung des Eigentümers");
 await pool.end();

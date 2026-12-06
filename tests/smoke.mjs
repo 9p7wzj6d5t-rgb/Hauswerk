@@ -224,5 +224,30 @@ for (const d of demos) {
   if (!/Nr\. 3 .*abgelehnt[\s\S]*Nr\. 1 .*angenommen/.test(bs) && !/Nr\. 2 .*abgelehnt/.test(bs)) errs.push("WEG: Beschluss-Sammlung falsch");
 }
 
+// Eigentümer: Unterlagen senden, Ansicht als Eigentümer, Hausgeld-Abgleich
+{
+  await p.evaluate(() => (location.hash = "#v-weg")); await p.waitForTimeout(150);
+  await p.click('[data-wtab="plan"]'); await p.waitForTimeout(100); await p.click("#wpsend"); await p.waitForTimeout(150);
+  await p.click('[data-wtab="hg"]'); await p.waitForTimeout(150);
+  const fs = await import("node:fs"); const y = new Date().getFullYear();
+  const csv = "Buchungstag;Name Zahlungsbeteiligter;Verwendungszweck;Betrag\r\n" + `03.01.${y};Eheleute Muster;Hausgeld Januar;108,34\r\n03.02.${y};Eheleute Muster;Hausgeld Februar;108,34\r\n05.02.${y};Unbekannt GmbH;Gutschrift;50,00\r\n`;
+  fs.writeFileSync("/tmp/weg-konto.csv", csv);
+  await p.setInputFiles("#wbfile", "/tmp/weg-konto.csv"); await p.waitForTimeout(300);
+  const hg = await p.$eval("#view .tbl tbody tr", (r) => r.innerText.replace(/\s+/g, " ")); console.log("HAUSGELD 1. Wohnung:", hg);
+  if (!/216,68 €/.test(hg)) errs.push("Hausgeld: Zahlungen nicht zugeordnet");
+  if (!/Nicht zugeordnet/.test(await p.$eval("#view", (v) => v.innerText))) errs.push("Hausgeld: offene Zahlung fehlt");
+  await p.click('[data-wtab="eig"]'); await p.waitForTimeout(100);
+  await p.click("[data-aseig]"); await p.waitForTimeout(250);
+  const ev = await p.$eval("#view", (v) => v.innerText.replace(/\s+/g, " ")); console.log("EIGENTÜMER-ANSICHT:", ev.slice(0, 240));
+  if (!/108,34 €/.test(ev)) errs.push("Eigentümer sieht sein Hausgeld nicht");
+  const nav = await p.$$eval("#nav a", (as) => as.map((a) => a.getAttribute("href")).join(" ")); console.log("Eigentümer-Menü:", nav);
+  await p.evaluate(() => (location.hash = "#e-res")); await p.waitForTimeout(150);
+  if (!/Nr\. 1/.test(await p.$eval("#view", (v) => v.innerText))) errs.push("Eigentümer sieht keine Beschlüsse");
+  await p.evaluate(() => (location.hash = "#e-dmg")); await p.waitForTimeout(150);
+  await p.fill("#f-edmg [name=title]", "Haustür klemmt"); await p.click("#f-edmg button[type=submit]"); await p.waitForTimeout(150);
+  if (!/Haustür klemmt/.test(await p.$eval("#view", (v) => v.innerText))) errs.push("Eigentümer-Meldung fehlt");
+  await p.click("[data-endprev]").catch(() => {}); await p.waitForTimeout(200);
+}
+
 console.log("ERRORS:", errs.length ? errs.join("\n") : "none");
 await b.close();
