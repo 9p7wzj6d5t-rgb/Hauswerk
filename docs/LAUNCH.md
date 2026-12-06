@@ -66,3 +66,5 @@ Neue Liegenschaften können 30 Tage alles testen; danach ist ohne Abo nur 1 Wohn
 
 **WEG-Modul (Jan 06.12.):** eigener Stripe-Preis 0,30 € je Einheit und Monat (Menge = Einheiten), Preis-Metadaten `modules=weg`; der Webhook schaltet das Modul dann frei.
 Mehrere Posten im Abo werden zusammengeführt (Module vereinigt, Wohnungen = größte Menge). Ein Posten ohne `modules` bedeutet „alles“. Deckel: Summe der Module je Einheit nie über dem Staffelpreis; Komplett-Tarif deshalb als eigener Preis ohne `modules` anlegen statt Einzelmodule zu addieren. Monatliche Abbuchung erst ab 5 € (Stripe-Gebühr ca. 0,25 € + 1,5 %), darunter jährlich.
+
+**Produktname ändern:** `VITE_APP_NAME=NeuerName npm run build` ersetzt „Hauswerk“ in App, Seiten, Manifest und Service Worker. Interne Speicher-Schlüssel (hw.*) bleiben, damit vorhandene Daten weiter passen. Icons und Domain separat tauschen.

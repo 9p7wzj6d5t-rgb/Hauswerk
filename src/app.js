@@ -155,6 +155,7 @@ function demo0(){
         {id:uid(),title:"Wasserleitungen",kind:"Leitungsplan",marks:["Hauptabsperrung Wasser Keller, neben Zähler","Absperrung Außenwasserhahn Garage"]},
         {id:uid(),title:"Lageplan mit Hausanschlüssen",kind:"Lageplan",marks:["Gasleitung Einführung Westseite","Glasfaser Hausübergabepunkt Keller"]}],
       meters:[{id:"hm-s",type:"Strom",no:"1ESY1160001122",unit:"kWh",price:.34,readings:meterSeries(45100,330,false)},{id:"hm-g",type:"Gas",no:"G4 1122334",unit:"m³",price:1.15,readings:meterSeries(19900,140,true)},{id:"hm-w",type:"Wasser",no:"WZ 19-4455",unit:"m³",price:4.6,readings:meterSeries(1800,11,false)}],
+      duty:{grst:118.5,grstYearly:false,fsb:"2027-05",ea:"2017-03-14",bought:"",insulated:false},
       contracts:[
         {kind:"Wohngebäudeversicherung",provider:"Beispiel Versicherung AG",no:"WG-4711-22",premium:689,pay:"jährlich",due:addDays(today(),65),until:addDays(today(),430),notice:3},
         {kind:"Hausratversicherung",provider:"Muster Versicherung AG",no:"HR-0815",premium:14.9,pay:"monatlich",due:addDays(today(),3),until:addDays(today(),95),notice:3},
@@ -423,7 +424,7 @@ V["v-dmg"]=()=>{
   return `${one?backBar("Alle Schäden"):""}<h2>${one?"Schaden":"Schäden"}</h2>${list.map(d=>{const u=unitById(d.unit);const trade=AREA_TRADE[d.area]||"Sonstiges";const sugg=S.crafts.filter(c=>c.trade===trade);const cr=S.crafts.find(c=>c.id===d.craft);
     return `<section class="box"><div class="row spread"><div><h3>${esc(d.title)}</h3><div class="small muted">${u?`${esc(u.name)} · ${esc(tenantOf(u)?.name||"")}`:"Gemeinschaftsfläche"} · ${esc(d.area)} · ${esc(fmtT(d.at))}</div></div><span class="pill ${d.urgency==="dringend"?"p-bad":"p-mute"}">${esc(d.urgency)}</span></div>
       ${d.photo?`<button type="button" class="dphoto" data-photo="${d.id}"><img src="${esc(d.photo)}" alt="Foto vom Schaden"></button>`:""}
-      <p style="margin:0">${esc(d.desc)}</p>${d.kind==="bkw"?bkwInfo(d)+bkwAdmin(d):""}${dmgDueHtml(d,false)}
+      <p style="margin:0">${esc(d.desc)}</p>${d.kind==="bkw"?bkwInfo(d)+bkwAdmin(d):""}${d.kind==="cert"?certInfo(d)+certAdmin(d):""}${dmgDueHtml(d,false)}
       ${d.fromTask?`<div class="linked"><span class="lbl">Entstanden aus Aufgabe</span><b>${esc(S.assign.find(x=>x.id===d.fromTask)?.title||"")}</b><span class="small muted">gemeldet von ${esc(d.fromWho||"")} am ${esc(fmtT(d.at))}</span><button type="button" class="mini" data-openrep="a:${d.fromTask}">Bericht zur Aufgabe öffnen</button></div>`:""}
       <ol class="steps">${STATUSES.map(s=>{const hit=d.log.find(l=>l.s===s);return `<li class="${hit?"on":""}"><span></span><b>${esc(s)}</b><em>${hit?esc(fmtT(hit.at)):""}</em></li>`}).join("")}</ol>
       <div class="fields"><label style="flex:1 1 200px">Status<select data-status="${d.id}">${STATUSES.map(s=>`<option ${s===d.status?"selected":""}>${s}</option>`).join("")}</select></label>
@@ -960,7 +961,7 @@ function planSketch(k){
 }
 V["o-tasks"]=()=>{
   const h=H_();const ts=h.tasks.map(t=>({t,s:tState(t)})).sort((a,b)=>a.s.d-b.s.d);
-  return `<h2>Wartung</h2><section class="box"><div class="list">${ts.map(({t,s})=>{const c=S.crafts.find(x=>x.id===t.craft);return `<div class="item"><span class="dot p-${s.cls}"></span><div><div class="t">${esc(t.title)} <span class="small muted">· ${esc(t.cat)}</span></div><div class="d">alle ${t.months} Monate · fällig ${fmtD(s.next)}${c?" · "+esc(c.company)+" "+esc(c.phone):""}</div></div><div class="row"><span class="pill p-${s.cls}">${esc(s.txt)}</span><button type="button" data-odone="${t.id}">Erledigt</button></div></div>`}).join("")}</div><div class="row"><button type="button" data-ics="tasks">In Kalender übernehmen</button><span class="small muted">mit allen Fälligkeiten und Kündigungsfristen</span></div></section>
+  return `<h2>Wartung</h2><section class="box"><div class="list">${ts.map(({t,s})=>{const c=S.crafts.find(x=>x.id===t.craft);return `<div class="item"><span class="dot p-${s.cls}"></span><div><div class="t">${esc(t.title)} <span class="small muted">· ${esc(t.cat)}</span></div><div class="d">alle ${t.months} Monate · fällig ${fmtD(s.next)}${c?" · "+esc(c.company)+" "+esc(c.phone):""}</div></div><div class="row"><span class="pill p-${s.cls}">${esc(s.txt)}</span><button type="button" data-odone="${t.id}">Erledigt</button></div></div>`}).join("")}</div><div class="row"><button type="button" data-ics="tasks">In Kalender übernehmen</button><span class="small muted">mit allen Fälligkeiten und Kündigungsfristen</span></div></section>${dutyBox()}
   <section class="box"><h3>Aufgabe hinzufügen</h3><form class="add" id="f-otask" style="border:0;padding:0"><label style="flex:2 1 220px">Aufgabe<input name="title" required placeholder="z. B. Dachfenster abdichten"></label><label style="flex:1 1 150px">Bereich<select name="cat">${["Außen","Heizung","Elektrik","Abwasser","Wasser","Sicherheit","Dach","Garten"].map(c=>`<option>${c}</option>`).join("")}</select></label><label style="flex:0 1 120px">Alle … Monate<input name="months" type="number" min="1" value="12"></label><label style="flex:1 1 200px">Handwerker<select name="craft"><option value="">keiner</option>${S.crafts.map(c=>`<option value="${c.id}">${esc(c.trade)}: ${esc(c.company)}</option>`).join("")}</select></label><button class="primary" type="submit">Hinzufügen</button></form></section>`;
 };
 V["o-meter"]=()=>{const h=H_();const sel=h.meters.find(m=>m.id===state.meterId)||h.meters[0];
@@ -1009,8 +1010,9 @@ V["t-flat"]=()=>{
   ${tenantReports(u)}
   <section class="box"><h3>Anträge und Umzug</h3><div class="slist">
     <button type="button" class="srow" id="bkwbtn"><span class="dot ${(()=>{const b=S.damages.find(d=>d.unit===u.id&&d.kind==="bkw");return !b?"p-mute":b.bkw?.decision?.ok?"p-ok":"p-warn";})()}"></span><span class="sm"><b>Balkonkraftwerk</b><span>${(()=>{const b=S.damages.find(d=>d.unit===u.id&&d.kind==="bkw");return b?(b.bkw?.decision?(b.bkw.decision.ok?"Genehmigt, Erlaubnis bei den Dokumenten":"Abgelehnt, neuer Antrag möglich"):"Antrag liegt beim Vermieter"):"Antrag stellen, meist muss der Vermieter zustimmen";})()}</span></span><span></span><span class="go">${state.bkwNew?"×":"›"}</span></button>
+    ${certRow(u)}
     <details class="srowd"><summary class="srow"><span class="dot p-mute"></span><span class="sm"><b>Umzug</b><span>Checkliste für deinen Auszug</span></span><span></span><span class="go">›</span></summary><ol class="small">${moveChecklist(u,"Auszug").map(x=>`<li>${esc(x)}</li>`).join("")}</ol></details></div></section>
-  ${state.bkwNew?bkwForm():""}
+  ${state.bkwNew?bkwForm():""}${state.certNew?certForm():""}
   <section class="box"><h3>Wohnungsakte</h3>${lifeHtml(u,true)}</section>
   <section class="box"><details><summary><h3 style="display:inline">Sicherungen deiner Wohnung</h3></summary><div class="ftbl"><table class="keep"><thead><tr><th class="c-no">Nr.</th><th class="c-rt">Typ</th><th>Stromkreis</th></tr></thead><tbody>${u.circuits.map(c=>`<tr class="${c.fi?"isfi":""}"><td class="c-no">${esc(c.no)}</td><td class="c-rt">${esc(c.rating)}</td><td>${c.fi?'<span class="pill p-warn">FI-Schalter</span> ':""}${esc(c.label)}</td></tr>`).join("")}</tbody></table></div>
     <p class="small muted" style="margin:0">Der Sicherungskasten ist im Flur neben der Wohnungstür.</p></details></section>
@@ -1051,7 +1053,7 @@ V["t-dmg"]=()=>{
     return `${backBar("Alle Meldungen")}<div><div class="eyebrow">Meldung vom ${esc(fmtT(d.at))}</div><h2>${esc(d.title)}</h2></div>
     <section class="box"><div class="row" style="gap:8px"><span class="pill ${statusCls(d.status)}">${esc(d.status)}</span><span class="pill ${d.urgency==="dringend"?"p-bad":"p-mute"}">${esc(d.urgency)}</span><span class="pill p-mute">${esc(d.area)}</span></div>
       <ol class="steps">${STATUSES.map(st=>{const hit=d.log.find(l=>l.s===st);return `<li class="${hit?"on":""}"><span></span><b>${esc(st)}</b><em>${hit?esc(fmtT(hit.at)):""}</em></li>`}).join("")}</ol>
-      ${d.desc?`<p style="margin:0">${esc(d.desc)}</p>`:""}${d.kind==="bkw"?bkwInfo(d)+(d.bkw?.decision?`<div class="callout ${d.bkw.decision.ok?"":"warnc"}">${d.bkw.decision.ok?"Genehmigt":"Abgelehnt"} am ${fmtD(d.bkw.decision.d)}${d.bkw.decision.why?`: ${esc(d.bkw.decision.why)}`:""}.</div>`:""):""}${dmgDueHtml(d,true)}
+      ${d.desc?`<p style="margin:0">${esc(d.desc)}</p>`:""}${d.kind==="cert"?certInfo(d)+(d.status==="erledigt"?`<div class="callout ${d.cert?.declined?"warnc":""}">${d.cert?.declined?"Nicht ausgestellt, siehe Nachrichten.":"Erstellt, du findest sie bei deinen Dokumenten."}</div>`:""):""}${d.kind==="bkw"?bkwInfo(d)+(d.bkw?.decision?`<div class="callout ${d.bkw.decision.ok?"":"warnc"}">${d.bkw.decision.ok?"Genehmigt":"Abgelehnt"} am ${fmtD(d.bkw.decision.d)}${d.bkw.decision.why?`: ${esc(d.bkw.decision.why)}`:""}.</div>`:""):""}${dmgDueHtml(d,true)}
       ${d.photo?`<button type="button" class="dphoto" data-photo="${d.id}"><img src="${esc(d.photo)}" alt="Foto vom Schaden"></button>`:""}
       ${cr?`<div class="callout">Kümmert sich: <b>${esc(cr)}</b></div>`:isOpenD(d)?'<p class="small muted" style="margin:0">Dein Vermieter hat die Meldung erhalten und entscheidet, wer sich kümmert.</p>':""}
       ${d.jreport?`<div class="result"><div class="small muted">Bericht vom Hausmeister · ${esc(fmtT(d.jreport.at))}</div><p style="margin:0">${esc(d.jreport.text)}</p></div>`:""}
@@ -1110,7 +1112,7 @@ function fd(f){return Object.fromEntries(new FormData(f).entries())}
 function on(sel,ev,fn){document.querySelectorAll(sel).forEach(el=>el.addEventListener(ev,e=>fn(e,el)));}
 function setRole(v){ if(v==="landlord"||v==="owner"||v==="janitor"){S.role=v;} else {S.role="tenant";S.tenantView=v;} state.unit=null;state.mscan=null;save(); location.hash=""; render(); scrollTo(0,0); }
 function wire(){
-  wirePP();wireExtra();wireNK();wireFin();wireImp();wireSolar();wirePflicht();wireOp();wireMieter();wireTeam();wireStart();wireWeg();wireWeg2();wirePlus();wireRent();wireStaffChat();
+  wirePP();wireExtra();wireNK();wireFin();wireImp();wireSolar();wirePflicht();wireOp();wireMieter();wireTeam();wireStart();wireWeg();wireWeg2();wirePlus();wireRent();wireStaffChat();wireCert();wireDuty();
   on("[data-unit]","click",(e,b)=>{state.unit=b.dataset.unit;state.unitTab="akte";state.lf="";render();});
   on("#back","click",()=>{state.unit=null;render();});
   on("[data-utab]","click",(e,b)=>{state.unitTab=b.dataset.utab;render();});
@@ -2284,7 +2286,8 @@ function icsFile(evs){const st=new Date().toISOString().replace(/[-:]/g,"").repl
 function icsEvents(k,id){
   if(k==="waste"||k==="waste-home"){const W=k==="waste"?S.waste:S.home.waste;return wasteDates(56,W).map(d=>({date:d.date,title:d.type+" (Abfuhr)",desc:"Tonne am Vorabend rausstellen.",alarm:"-PT6H"}));}
   if(k==="tasks"){const h=S.home;const ev=h.tasks.map(t=>{const s=tState(t);return {date:s.d<0?today():s.next,title:t.title,desc:"Wartung, alle "+t.months+" Monate. In Hauswerk als erledigt abhaken.",alarm:"PT9H"};});
-    h.contracts.forEach(c=>{const n=noticeBy(c);if(n&&daysUntil(n)>=0)ev.push({date:n,title:"Kündigen bis heute: "+c.kind,desc:c.provider+(c.no?", Nr. "+c.no:""),alarm:"-P14D"});});return ev;}
+    h.contracts.forEach(c=>{const n=noticeBy(c);if(n&&daysUntil(n)>=0)ev.push({date:n,title:"Kündigen bis heute: "+c.kind,desc:c.provider+(c.no?", Nr. "+c.no:""),alarm:"-P14D"});});
+    dutyItems().forEach(x=>{if(daysUntil(x.date)>=0)ev.push({date:x.date,title:x.title,desc:x.text,alarm:x.k==="grst"?"-P3D":"-P30D"});});return ev;}
   if(k==="notice"){const n=S.notices.find(x=>x.id===id);return n&&n.date?[{date:n.date,title:n.title,desc:n.body,alarm:"-PT6H"}]:[];}
   return [];}
 function icsDownload(k,id){const ev=icsEvents(k,id);if(!ev.length){toast("Keine Termine gefunden.");return;}
@@ -2507,7 +2510,7 @@ function readingErr(m,v,date){if(!m)return "Zähler nicht gefunden.";if(!Number.
   return "";}
 function addReading(m,r){m.readings=(m.readings||[]).filter(x=>!(x.d===r.d&&x.v===r.v));m.readings.push(r);m.readings.sort((a,b)=>a.d.localeCompare(b.d));}
 
-if(/[?&]hwtest\b/.test(location.search))window.__hw={raiseCalc,arrears,rentAt,lastChange,thirdWorkday,holidaysDE,monthPlus,monthEnd,addMonthsD,taxCalc,icsFile,readingErr,brand,delDue,logoSrc,priceFor,ppNew,unitById,eur,eur0,deNum,applyRaises,rentAccount,blank,render,save,get S(){return S;},set S(v){S=v;}};
+if(/[?&]hwtest\b/.test(location.search))window.__hw={raiseCalc,arrears,rentAt,lastChange,thirdWorkday,holidaysDE,monthPlus,monthEnd,addMonthsD,taxCalc,icsFile,readingErr,brand,delDue,logoSrc,priceFor,dutyItems,grstNext,ppNew,unitById,eur,eur0,deNum,applyRaises,rentAccount,blank,render,save,get S(){return S;},set S(v){S=v;}};
 // Barrierefreiheit: Felder ohne sichtbare Beschriftung bekommen eine aus Spaltenkopf, Platzhalter oder Zeile
 function autoLabel(){document.querySelectorAll("#view input:not([type=hidden]), #view select, #view textarea").forEach(el=>{
   if(el.closest("label")||el.getAttribute("aria-label")||(el.id&&document.querySelector(`label[for="${el.id}"]`)))return;
@@ -2515,5 +2518,75 @@ function autoLabel(){document.querySelectorAll("#view input:not([type=hidden]), 
   if(td){const tr=td.parentElement;const th=td.closest("table")?.querySelectorAll("thead th")[[...tr.children].indexOf(td)];const row=tr.querySelector("td")?.textContent.trim()||"";l=[th?.textContent.trim(),row&&row!==td.textContent.trim()?row:""].filter(Boolean).join(": ")||l;}
   if(!l)l=el.closest(".item,.row,section")?.querySelector(".t,h3,b")?.textContent.trim()||el.name||"Eingabe";
   el.setAttribute("aria-label",l.slice(0,80));});}
+// ---------- Bescheinigungen für Mieter (Mietbescheinigung, Mietschuldenfreiheit, Wohnungsgeberbestätigung) ----------
+// Mieter fordert in "Meine Wohnung" an (Meldung kind "cert"), Vermieter erstellt sie mit einem Klick aus den Vertragsdaten.
+const CERT_TYPES={miete:"Mietbescheinigung",frei:"Mietschuldenfreiheitsbescheinigung",wgb:"Wohnungsgeberbestätigung (Meldebehörde)"};
+const CERT_HINT={miete:"z. B. für Wohngeld, Jobcenter, BAföG oder eine Behörde",frei:"z. B. für eine neue Wohnung",wgb:"für die Anmeldung beim Einwohnermeldeamt"};
+function certForm(){return `<section class="box"><h3>Bescheinigung anfordern</h3><p class="small muted" style="margin:0">Dein Vermieter bekommt die Anfrage und kann die Bescheinigung mit einem Klick aus deinem Mietvertrag erstellen. Sie landet dann bei deinen Dokumenten.</p>
+  <form class="add" id="f-cert" style="border:0;padding:0"><label style="flex:2 1 240px">Art<select name="type">${Object.entries(CERT_TYPES).map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join("")}</select></label>
+  <label style="flex:2 1 240px">Wofür (optional)<input name="purpose" maxlength="120" placeholder="z. B. Wohngeldantrag"></label><button class="primary" type="submit">Anfordern</button></form></section>`;}
+function certRow(u){const c=S.damages.filter(d=>d.unit===u.id&&d.kind==="cert");const open=c.filter(d=>d.status!=="erledigt");
+  return `<button type="button" class="srow" id="certbtn"><span class="dot ${open.length?"p-warn":c.length?"p-ok":"p-mute"}"></span><span class="sm"><b>Bescheinigung</b><span>${open.length?`${open.length===1?"Anfrage liegt":"Anfragen liegen"} beim Vermieter`:c.length?"Erstellt, bei den Dokumenten":"Mietbescheinigung, Mietschuldenfreiheit, Wohnungsgeberbestätigung"}</span></span><span></span><span class="go">›</span></button>`;}
+function certLetter(type,u,t,tc){const L=u.lease||{};const cold=Number(L.cold)||0,nk=Number(L.nk)||0;const tail=`<p class="sig">Mit freundlichen Grüßen<br><br>______________________<br>${esc(S.house.name||"")}</p><p class="m">Erstellt mit Hauswerk am ${fmtD(today())}.</p></body></html>`;
+  if(type==="miete")return letterHead(u,t,"Mietbescheinigung")+`<h1 style="font-size:20px">Mietbescheinigung</h1><p>Hiermit bestätigen wir das folgende Mietverhältnis:</p>
+    <table><tr><td>Mieter</td><td><b>${esc(t.name)}</b></td></tr><tr><td>Wohnung</td><td>${esc(street())} ${esc(u.hnr||"")}, ${esc(short(u))}</td></tr><tr><td>Wohnfläche</td><td>${num(u.size,1)} m²${u.rooms?`, ${esc(String(u.rooms))} Zimmer`:""}</td></tr>
+    <tr><td>Mietbeginn</td><td>${tc?.from?fmtD(tc.from):"–"}</td></tr><tr><td>Grundmiete (kalt)</td><td>${eur(cold)} monatlich</td></tr><tr><td>Vorauszahlung Betriebs- und Heizkosten</td><td>${eur(nk)} monatlich</td></tr>
+    <tr><td><b>Gesamtmiete</b></td><td><b>${eur(cold+nk)} monatlich</b></td></tr>${L.deposit?`<tr><td>Mietsicherheit (Kaution)</td><td>${eur(Number(L.deposit)||0)}</td></tr>`:""}<tr><td>Im Haushalt lebende Personen</td><td>__________</td></tr></table>
+    <p>Die Bescheinigung gibt den Stand vom ${fmtD(today())} wieder. Behörden verlangen oft ein eigenes Formular; die Angaben oben lassen sich direkt übertragen.</p>`+tail;
+  if(type==="frei")return letterHead(u,t,"Mietschuldenfreiheitsbescheinigung")+`<h1 style="font-size:20px">Mietschuldenfreiheitsbescheinigung</h1>
+    <p>Hiermit bestätigen wir, dass ${esc(t.name)} die Wohnung ${esc(street())} ${esc(u.hnr||"")}, ${esc(short(u))} seit ${tc?.from?fmtD(tc.from):"–"} gemietet hat und bis heute keine Rückstände aus Miete oder Betriebskosten bestehen.</p>
+    <p>Monatliche Gesamtmiete: ${eur(cold+nk)}. Stand: ${fmtD(today())}.</p>`+tail;
+  return wgbLetter(u,t,tc);}
+function certAdmin(d){const c=d.cert||{};if(d.status==="erledigt")return `<div class="callout">${c.sent?`Erstellt am ${fmtD(c.sent)} und an den Mieter gesendet.`:"Erledigt."}</div>`;
+  const u=unitById(d.unit);const t=tenantOf(u);if(!t)return `<div class="callout warnc">Für diese Wohnung ist kein aktueller Mieter eingetragen.</div>`;
+  let warn="";if(c.type==="frei"){const A=arrears(t);if(A.total>0)return `<div class="callout warnc">Offene Mieten: <b>${eur(A.total)}</b>. Eine Mietschuldenfreiheitsbescheinigung wäre falsch. Bitte erst klären oder ablehnen.</div><div class="row"><button type="button" class="mini ghost" data-certno="${esc(d.id)}">Ablehnen mit Hinweis</button></div>`;
+    if(!(finState().tx||[]).some(x=>x.type==="rent"))warn=`<label class="chk small"><input type="checkbox" data-certchk="${esc(d.id)}"> Ich habe die Zahlungen geprüft (in Hauswerk sind noch keine Kontoumsätze eingelesen).</label>`;}
+  return `${warn}<div class="row" style="margin-top:6px"><button type="button" class="mini ghost" data-certview="${esc(d.id)}">Vorschau</button><button type="button" class="mini primary" data-certsend="${esc(d.id)}">Erstellen und an Mieter senden</button></div>`;}
+function certInfo(d){const c=d.cert||{};return `<div class="pairs"><span>Art</span><b>${esc(CERT_TYPES[c.type]||"")}</b>${c.purpose?`<span>Wofür</span><b>${esc(c.purpose)}</b>`:""}</div>`;}
+function wireCert(){
+  on("#certbtn","click",()=>{state.certNew=!state.certNew;render();});
+  on("#f-cert","submit",(e,f)=>{e.preventDefault();const d=fd(f);const u=myUnit();if(!u||!CERT_TYPES[d.type])return;
+    change(()=>{S.damages.unshift({id:uid(),kind:"cert",unit:u.id,title:"Bescheinigung: "+CERT_TYPES[d.type].replace(/ \(.*\)$/,""),desc:(d.purpose||"").trim(),area:"Verwaltung",urgency:"normal",status:"gemeldet",at:Date.now(),craft:"",photo:"",log:[{s:"gemeldet",at:Date.now()}],cert:{type:d.type,purpose:(d.purpose||"").trim()}});state.certNew=false;});
+    toast("Angefordert. Du findest die Anfrage unter Meldungen.");});
+  const ctx=b=>{const d=S.damages.find(x=>x.id===b.dataset.certview||x.id===b.dataset.certsend||x.id===b.dataset.certno);const u=d&&unitById(d.unit);const t=u&&tenantOf(u);const tc=u&&t?(u.tenancies||[]).find(x=>x.tenant===t.id&&!x.to):null;return {d,u,t,tc};};
+  on("[data-certview]","click",(e,b)=>{const {d,u,t,tc}=ctx(b);if(d&&u&&t)openHtml(certLetter(d.cert?.type,u,t,tc));});
+  on("[data-certsend]","click",(e,b)=>{const {d,u,t,tc}=ctx(b);if(!d||!u||!t)return;const chk=document.querySelector(`[data-certchk="${CSS.escape(d.id)}"]`);if(chk&&!chk.checked){toast("Bitte erst bestätigen, dass du die Zahlungen geprüft hast.");return;}
+    const html=certLetter(d.cert?.type,u,t,tc);
+    change(()=>{u.docs.push({id:BE.uuid(),t:CERT_TYPES[d.cert?.type]||"Bescheinigung",d:today(),scope:"tenancy",file:"data:text/html;base64,"+b64html(html)});d.cert={...(d.cert||{}),sent:today()};d.status="erledigt";d.log=(d.log||[]).concat({s:"erledigt",at:Date.now()});});
+    toast("Bescheinigung erstellt. Der Mieter findet sie bei seinen Dokumenten.");});
+  on("[data-certno]","click",(e,b)=>{const {d,u}=ctx(b);if(!d)return;change(()=>{d.status="erledigt";d.cert={...(d.cert||{}),declined:today()};d.log=(d.log||[]).concat({s:"erledigt",at:Date.now()});
+    S.messages.push({id:BE.uuid(),unit:u?.id,from:"landlord",unreadT:true,text:"Zu Ihrer Anfrage nach einer Mietschuldenfreiheitsbescheinigung: Laut unserem Mietkonto sind noch Zahlungen offen. Bitte melden Sie sich, damit wir das klären können.",at:Date.now()});});
+    toast("Abgelehnt. Der Mieter bekommt eine Nachricht.");});
+}
+
+// ---------- Eigenheim: Pflichten und Fristen (Grundsteuer, Feuerstättenschau, Energieausweis, Dämmpflicht nach Kauf) ----------
+// Stand 12/2026: Grundsteuer § 28 GrStG (15.2./15.5./15.8./15.11., auf Antrag Jahresbetrag am 1.7.), Feuerstättenschau zweimal in 7 Jahren
+// (§ 14 SchfHwG, Termin im Feuerstättenbescheid), Energieausweis 10 Jahre gültig, Vorlage nur bei Verkauf/Vermietung;
+// GModG (seit 29.7.2026): Austauschpflicht für 30 Jahre alte Kessel gestrichen, Dämmung oberste Geschossdecke binnen 2 Jahren nach Kauf.
+function dutyState(){const h=H_();h.duty=h.duty||{};return h.duty;}
+function grstNext(D0){const y=Number(today().slice(0,4));const c=[];for(const yy of [y,y+1]){if(D0.yearly)c.push(`${yy}-07-01`);else ["02","05","08","11"].forEach(m=>c.push(`${yy}-${m}-15`));}return c.find(d=>d>=today());}
+function dutyItems(){const D0=dutyState();const out=[];
+  if(D0.grst||D0.grstYearly!=null){const g={yearly:!!D0.grstYearly};const n=grstNext(g);out.push({k:"grst",title:"Grundsteuer",date:n,cls:daysUntil(n)<=14?"warn":"ok",text:`${D0.grst?eur(Number(D0.grst)*(g.yearly?4:1))+" ":""}fällig am ${fmtD(n)}${g.yearly?" (Jahreszahlung)":" (vierteljährlich)"}`});}
+  if(D0.fsb){const n=D0.fsb+"-01";const d=daysUntil(n);out.push({k:"fsb",title:"Feuerstättenschau",date:n,cls:d<0?"bad":d<=60?"warn":"ok",text:`laut Feuerstättenbescheid im ${monthName(D0.fsb)}. Der Schornsteinfeger kündigt den Tag vorher an.`});}
+  if(D0.ea){const until=addMonthsD(D0.ea,120);const d=daysUntil(until);out.push({k:"ea",title:"Energieausweis",date:until,cls:d<0?"bad":d<=180?"warn":"ok",text:`${d<0?"abgelaufen seit":"gültig bis"} ${fmtD(until)}. Nötig bei Verkauf oder Vermietung, sonst nicht.`});}
+  if(D0.bought&&D0.bought>"2002-02-01"){const until=addMonthsD(D0.bought,24);const d=daysUntil(until);if(d>-365&&!D0.insulated)out.push({k:"daemm",title:"Dämmung oberste Geschossdecke",date:until,cls:d<0?"bad":d<=180?"warn":"ok",text:`nach dem Kauf Pflicht bis ${fmtD(until)}, falls Decke oder Dach noch ungedämmt sind (GModG).`});}
+  return out.sort((a,b)=>a.date.localeCompare(b.date));}
+function monthName(ym){const m=["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];return `${m[Number(ym.slice(5,7))-1]||""} ${ym.slice(0,4)}`;}
+function dutyBox(){const D0=dutyState();const it=dutyItems();const open=state.dutyEdit||!it.length;
+  return `<section class="box"><div class="row spread"><h3>Pflichten und Fristen</h3><button type="button" class="mini" id="dutyedit">${open?"Fertig":"Ändern"}</button></div>
+  ${it.length?`<div class="list">${it.map(x=>`<div class="item"><span class="dot p-${x.cls}"></span><div><div class="t">${esc(x.title)}</div><div class="d">${esc(x.text)}</div></div></div>`).join("")}</div>`:`<p class="small muted" style="margin:0">Trage ein, was du weißt. Hauswerk erinnert dich an Grundsteuer, Feuerstättenschau und Energieausweis, auch über den Kalender.</p>`}
+  ${open?`<form class="add" id="f-duty" style="border:0;padding:8px 0 0"><label style="flex:1 1 150px">Grundsteuer je Quartal €<input name="grst" inputmode="decimal" value="${D0.grst!=null?esc(String(D0.grst).replace(".",",")):""}" placeholder="aus dem Bescheid"></label>
+    <label class="chk" style="flex:1 1 160px;align-self:end"><input type="checkbox" name="grstYearly" ${D0.grstYearly?"checked":""}> Jahreszahlung am 1. Juli</label>
+    <label style="flex:1 1 170px">Nächste Feuerstättenschau<input name="fsb" type="month" value="${esc(D0.fsb||"")}"></label>
+    <label style="flex:1 1 170px">Energieausweis ausgestellt<input name="ea" type="date" value="${esc(D0.ea||"")}"></label>
+    <label style="flex:1 1 170px">Haus gekauft am (optional)<input name="bought" type="date" value="${esc(D0.bought||"")}"></label>
+    <label class="chk" style="flex:1 1 200px;align-self:end"><input type="checkbox" name="insulated" ${D0.insulated?"checked":""}> Oberste Geschossdecke ist gedämmt</label>
+    <button class="primary" type="submit">Speichern</button></form><p class="small muted" style="margin:6px 0 0">Die alte Pflicht, Heizkessel nach 30 Jahren zu tauschen, ist seit dem Gebäudemodernisierungsgesetz (29.07.2026) weggefallen.</p>`:""}</section>`;}
+function wireDuty(){
+  on("#dutyedit","click",()=>{state.dutyEdit=!(state.dutyEdit||!dutyItems().length);render();});
+  on("#f-duty","submit",(e,f)=>{e.preventDefault();const d=fd(f);const g=d.grst?parseAmt(d.grst):null;if(g!=null&&!(g>=0&&g<1e6)){toast("Bitte einen gültigen Betrag eingeben.");return;}
+    change(()=>{const D0=dutyState();Object.assign(D0,{grst:g,grstYearly:!!d.grstYearly,fsb:/^\d{4}-\d{2}$/.test(d.fsb||"")?d.fsb:"",ea:/^\d{4}-\d{2}-\d{2}$/.test(d.ea||"")?d.ea:"",bought:/^\d{4}-\d{2}-\d{2}$/.test(d.bought||"")?d.bought:"",insulated:!!d.insulated});state.dutyEdit=false;});toast("Gespeichert.");});
+}
+
 S=blank();
 boot();

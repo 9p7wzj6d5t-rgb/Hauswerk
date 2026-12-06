@@ -1,0 +1,21 @@
+// Eigenheim-Pflichten: Grundsteuer-Termine, Energieausweis, Dämmpflicht nach Kauf, Formular
+import { chromium } from "playwright-core";
+const url = process.argv[2] || "http://localhost:4173/";
+const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+const p = await b.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+await p.goto(url); await p.evaluate(() => localStorage.clear()); await p.goto(url + "?hwtest"); await p.waitForTimeout(400);
+await p.$eval('[data-ademo="owner"]', (e) => e.click()); await p.waitForTimeout(300);
+const r = await p.evaluate(() => { const H = window.__hw; const t = new Date().toISOString().slice(0, 10); const y = Number(t.slice(0, 4));
+  const q = H.grstNext({ yearly: false }), j = H.grstNext({ yearly: true });
+  const okQ = /-(02|05|08|11)-15$/.test(q) && q >= t, okJ = /-07-01$/.test(j) && j >= t;
+  H.S.home.duty = { grst: 100, ea: `${y - 11}-01-01`, bought: `${y - 1}-06-01`, insulated: false };
+  const it = H.dutyItems(); return { okQ, okJ, ea: it.find((x) => x.k === "ea")?.cls, daemm: !!it.find((x) => x.k === "daemm"), n: it.length }; });
+console.log(JSON.stringify(r));
+if (!r.okQ || !r.okJ || r.ea !== "bad" || !r.daemm) errs.push("Rechenfehler");
+await p.evaluate(() => (location.hash = "#o-tasks")); await p.waitForTimeout(250);
+await p.click("#dutyedit"); await p.waitForTimeout(150); await p.fill("#f-duty [name=grst]", "abc"); await p.click("#f-duty button[type=submit]"); await p.waitForTimeout(150);
+const bad = await p.evaluate(() => window.__hw.S.home.duty.grst); if (bad !== 100) errs.push("ungültiger Betrag gespeichert: " + bad);
+await p.fill("#f-duty [name=grst]", "212,40"); await p.click("#f-duty button[type=submit]"); await p.waitForTimeout(150);
+const ok = await p.evaluate(() => window.__hw.S.home.duty.grst); if (ok !== 212.4) errs.push("Betrag nicht gespeichert: " + ok);
+console.log(errs.length ? "PFLICHTEN FEHLER " + errs.join(" | ") : "PFLICHTEN OK");
+await b.close(); process.exit(errs.length ? 1 : 0);
