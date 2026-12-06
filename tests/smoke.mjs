@@ -192,5 +192,37 @@ for (const d of demos) {
   const after = await p.$$eval(".ucard", (x) => x.length); console.log("XLSX Wohnungen:", before, "->", after); if (after !== before + 3) errs.push("Excel-Import: Wohnungen nicht angelegt");
 }
 
+// WEG-Verwaltung: einschalten, Anteile, Wirtschaftsplan, Abrechnung, Versammlung, Beschluss-Sammlung
+{
+  await p.evaluate(() => { localStorage.clear(); }); await p.goto(url); await p.waitForTimeout(400);
+  await p.$eval('[data-ademo="landlord"]', (e) => e.click()); await p.waitForTimeout(300);
+  await p.evaluate(() => (location.hash = "#v-set")); await p.waitForTimeout(150); await p.click("#wegon"); await p.waitForTimeout(150);
+  await p.evaluate(() => (location.hash = "#v-weg")); await p.waitForTimeout(150);
+  if ((await p.$eval("#view h2", (e) => e.textContent)) !== "WEG-Verwaltung") errs.push("WEG: Seite fehlt");
+  const ids = await p.$$eval("#f-wegown input[name^='m_']", (x) => x.map((i) => i.name));
+  for (const [i, n] of ids.entries()) { await p.fill(`#f-wegown [name="${n}"]`, i === 0 ? "100" : String(Math.round(900 / (ids.length - 1) * 10) / 10).replace(".", ",")); }
+  await p.fill(`#f-wegown [name="${ids[0].replace("m_", "n_")}"]`, "Eheleute Muster"); await p.click("#f-wegown button[type=submit]"); await p.waitForTimeout(150);
+  console.log("WEG MEA:", await p.$eval("#view", (v) => (v.innerText.match(/Summe der Anteile: [\d.,]+/) || ["?"])[0]));
+  await p.click('[data-wtab="plan"]'); await p.waitForTimeout(100);
+  for (const [k, a] of [["Verwaltervergütung", "3600"], ["Gebäudeversicherung", "2400"]]) { await p.selectOption("#f-wegplan [name=kind]", k); await p.fill("#f-wegplan [name=amount]", a); await p.click("#f-wegplan button[type=submit]"); await p.waitForTimeout(120); }
+  await p.selectOption("#f-wegplan [name=kind]", "Hausmeister"); await p.selectOption("#f-wegplan [name=key]", "units"); await p.fill("#f-wegplan [name=amount]", "1100"); await p.click("#f-wegplan button[type=submit]"); await p.waitForTimeout(120);
+  await p.fill("[data-wpres]", "6000"); await p.press("[data-wpres]", "Tab"); await p.waitForTimeout(150);
+  const first = await p.$eval("#view .tbl tbody tr", (r) => r.innerText.replace(/\s+/g, " ")); console.log("WEG Hausgeld 1. Wohnung:", first);
+  // 100/1000 von 12000 = 1200 + 1100/11 = 100 → 1300/Jahr → 108,34 €/Monat (aufgerundet)
+  if (!/108,34 €/.test(first)) errs.push("WEG: Hausgeld falsch");
+  let pop = p.waitForEvent("popup"); await p.click("#wpletters"); let w = await pop; await w.waitForLoadState(); console.log("WEG Pläne:", await w.$$eval(".pg", (x) => x.length)); await w.close();
+  await p.click('[data-wtab="abr"]'); await p.waitForTimeout(100); await p.click("#waplan"); await p.waitForTimeout(150);
+  await p.fill('[data-wa="reserveStart"]', "20000"); await p.press('[data-wa="reserveStart"]', "Tab"); await p.waitForTimeout(150);
+  const ab = await p.$eval("#view .tbl tbody tr", (r) => r.innerText.replace(/\s+/g, " ")); console.log("WEG Abrechnung 1. Wohnung:", ab);
+  pop = p.waitForEvent("popup"); await p.click("#waletters"); w = await pop; await w.waitForLoadState(); const vb = (await w.innerText("body")).replace(/\s+/g, " "); console.log("WEG Vermögensbericht:", (vb.match(/Vermögensbericht.{0,200}/) || ["fehlt"])[0]); if (!/26\.000,00/.test(vb)) errs.push("WEG: Rücklage am Jahresende falsch"); await w.close();
+  await p.click('[data-wtab="vers"]'); await p.waitForTimeout(100); await p.fill("#f-wegmeet [name=place]", "Gemeindesaal"); await p.click("#f-wegmeet button[type=submit]"); await p.waitForTimeout(150);
+  pop = p.waitForEvent("popup"); await p.click("[data-winv]"); w = await pop; await w.waitForLoadState(); console.log("WEG Einladungen:", await w.$$eval(".pg", (x) => x.length)); await w.close(); await p.waitForTimeout(150);
+  await p.fill("#f-wegvote [name=yes_0]", "8"); await p.fill("#f-wegvote [name=no_0]", "2"); await p.fill("#f-wegvote [name=yes_1]", "3"); await p.fill("#f-wegvote [name=no_1]", "6");
+  pop = p.waitForEvent("popup"); await p.click('#f-wegvote button[name=close]'); w = await pop; await w.waitForLoadState(); const pr = (await w.innerText("body")).replace(/\s+/g, " "); console.log("WEG Niederschrift:", pr.slice(0, 200)); await w.close();
+  await p.click('[data-wtab="bes"]'); await p.waitForTimeout(150);
+  const bs = await p.$eval("#view", (v) => v.innerText.replace(/\s+/g, " ")); console.log("WEG Beschlüsse:", (bs.match(/Nr\. 1 .{0,120}/) || ["fehlt"])[0]);
+  if (!/Nr\. 3 .*abgelehnt[\s\S]*Nr\. 1 .*angenommen/.test(bs) && !/Nr\. 2 .*abgelehnt/.test(bs)) errs.push("WEG: Beschluss-Sammlung falsch");
+}
+
 console.log("ERRORS:", errs.length ? errs.join("\n") : "none");
 await b.close();

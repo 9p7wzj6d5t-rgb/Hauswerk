@@ -218,6 +218,7 @@ function build({ prop, shared, units, tens, items, adm }, place) {
     home: src.home || defaults.home(shared),
     nk: set.nk || { periods: {} },
     heatInfoSent: set.heatInfoSent || {},
+    weg: set.weg || {},
     solar: set.solar || { plants: [], cfg: { feedCt: 7.9, priceCt: 35 } },
     fin: set.fin || { tx: [], rules: {}, cfg: { skr: "03", afa: {} } },
   };
@@ -257,7 +258,7 @@ function build({ prop, shared, units, tens, items, adm }, place) {
 // ---------- Speichern ----------
 const SETTINGS_KEYS = ["house", "waste", "crafts", "emerg", "janitor", "houseMeters", "market", "home"];
 // Nur Eigentümer und Verwaltung (eigene Tabelle property_admin, nicht für den Hausmeister)
-const ADMIN_KEYS = ["nk", "fin", "solar", "heatInfoSent"];
+const ADMIN_KEYS = ["nk", "fin", "solar", "heatInfoSent", "weg"];
 function sharedOf(S) {
   const E = S.emerg || {};
   const tc = E.tenantCraft || {};
