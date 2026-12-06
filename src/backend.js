@@ -178,7 +178,7 @@ export async function load(pid) {
     staff ? sb.from("properties").select("*").eq("id", ctx.pid).single() : Promise.resolve({ data: null }),
     sb.from("property_shared").select("*").eq("id", ctx.pid).single(),
     sb.from("units").select("*").eq("property_id", ctx.pid).order("created_at").order("id"),
-    sb.from("tenancies").select("*").eq("property_id", ctx.pid),
+    sb.from(place.role === "janitor" ? "tenancy_staff" : "tenancies").select("*").eq("property_id", ctx.pid),
     sb.from("items").select("*").eq("property_id", ctx.pid).order("created_at"),
     adminRole ? sb.from("property_admin").select("data").eq("property_id", ctx.pid) : Promise.resolve({ data: [] }),
   ]);
@@ -235,7 +235,7 @@ function build({ prop, shared, units, tens, items, adm }, place) {
     };
     unit.docs = [...(unit.docs || []), ...(docsByUnit[u.id] || [])];
     S.units.push(unit);
-    ts.filter((t) => !t.data?.ghost).forEach((t) => S.tenants.push({ id: t.id, name: t.name, email: t.email || "", phone: t.phone || "", unit: t.unit_id, code: t.code || "", active: t.active, out: t.data?.out || "", linked: !!t.user_id }));
+    ts.filter((t) => !t.data?.ghost).forEach((t) => S.tenants.push({ id: t.id, name: t.name, email: t.email || "", phone: t.phone || "", unit: t.unit_id, code: t.code || "", active: t.active, out: t.data?.out || "", linked: t.linked ?? !!t.user_id }));
   }
   if (place.role === "tenant" && S.cleaning.roster) {
     for (const [h, list] of Object.entries(S.cleaning.roster)) for (const r of list) {

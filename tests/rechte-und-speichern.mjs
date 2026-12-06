@@ -183,6 +183,12 @@ UID = users.J; await BE.currentUser();
 const jAdm = await q("select data from property_admin");
 const jSet = await q("select settings::text as s from properties");
 ok((jAdm.data || []).length === 0 && !(jSet.data || []).some((r) => r.s.includes("inc_rent")), "Hausmeister sieht keine Finanzen und Nebenkosten");
+const jTen = await q("select data::text as d, code from tenancies");
+ok((jTen.data || []).length === 0, "Hausmeister liest die Mietverhältnisse nicht direkt (keine Miete, keine Zugangscodes)");
+const jView = await q("select * from tenancy_staff");
+ok((jView.data || []).length >= 1 && !("code" in jView.data[0]) && !JSON.stringify(jView.data).includes("cold"), "Hausmeister sieht nur Name, Telefon und Zeitraum");
+r = await BE.load();
+ok(r.S.role === "janitor" && r.S.tenants.length >= 1 && r.S.tenants.every((x) => !x.code && !x.email) && r.S.units.every((u) => !u.lease), "Hausmeister-App lädt Mieter ohne Miete, Code und E-Mail");
 
 // 8) Abo-Grenze: nach der Testzeit nur 1 Wohnung ohne Abo
 const pidRow = (await pool.query("select id from properties limit 1")).rows[0];
