@@ -22,6 +22,19 @@ for (const d of demos) {
     await p.click(".ucard"); await p.waitForTimeout(150);
     for (const t of ["akte","uebergabe","mieter","vertrag","zaehler","strom","ausstattung","docs","daten"]) { await p.click(`[data-utab="${t}"]`); await p.waitForTimeout(100); }
     await p.click('[data-utab="zaehler"]'); console.log("unit tabs ok");
+    // Nebenkostenabrechnung: Kosten eintragen, Ergebnis prüfen, an Mieter senden
+    await p.evaluate(() => (location.hash = "#v-nk")); await p.waitForTimeout(200);
+    for (const [k, a] of [["Grundsteuer", "1200"], ["Heizung", "4800"], ["Müllabfuhr", "600"]]) {
+      await p.selectOption('#f-nkcost select[name="kind"]', k); await p.fill('#f-nkcost input[name="amount"]', a);
+      await p.click('#f-nkcost button[type="submit"]'); await p.waitForTimeout(150);
+    }
+    const nk = await p.$$eval("#view tbody tr", (rs) => rs.map((r) => r.innerText.replace(/\s+/g, " ").trim()));
+    console.log("NK rows:", nk.length); nk.forEach((r) => console.log("  ", r));
+    const sumShares = await p.evaluate(() => [...document.querySelectorAll("#view .tbl tbody tr td:nth-child(3)")].map((t) => Number(t.textContent.replace(/[^0-9,]/g, "").replace(",", "."))).reduce((a, b) => a + b, 0));
+    console.log("NK Summe Anteile:", sumShares.toFixed(2), "(soll 6600.00)");
+    if (Math.abs(sumShares - 6600) > 0.05) errs.push("NK: Anteile ergeben nicht die Gesamtkosten");
+    const send = await p.$("[data-nksend]");
+    if (send) { await send.click(); await p.waitForTimeout(200); console.log("NK gesendet:", await p.$$eval(".pill.p-ok", (x) => x.map((y) => y.textContent).join(" | "))); }
   }
   await p.click("[data-logout]", { timeout: 2000 }).catch(() => {});
 }

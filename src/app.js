@@ -262,6 +262,7 @@ async function shrink(file,max=1800){try{const bmp=await createImageBitmap(file)
 
 /* ---------------- navigation ---------------- */
 const ICONS={
+  euro:'<path d="M17 5.5A7 7 0 1 0 17 18.5"/><path d="M4 10h9M4 14h9"/>',
   home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   units:'<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M8 7h3M13 7h3M8 11h3M13 11h3M8 15h3M13 15h3"/>',
   chat:'<path d="M4 5h16v11H9l-5 4z"/>',
@@ -283,7 +284,7 @@ const ICONS={
   more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'};
 const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
 const NAV={
-  landlord:[["v-start","Übersicht","home"],["v-units","Wohnungen","units"],["v-tenants","Mieter","people"],["v-msg","Nachrichten","chat"],["v-dmg","Schäden","damage"],["v-tasks","Aufgaben","check"],["v-clean","Reinigung","clean"],["v-waste","Müll","waste"],["v-sos","Notdienste","sos"],["v-meter","Zähler","meter"],["v-craft","Handwerker","craft"],["v-set","Einstellungen","gear"]],
+  landlord:[["v-start","Übersicht","home"],["v-units","Wohnungen","units"],["v-tenants","Mieter","people"],["v-msg","Nachrichten","chat"],["v-dmg","Schäden","damage"],["v-tasks","Aufgaben","check"],["v-clean","Reinigung","clean"],["v-waste","Müll","waste"],["v-sos","Notdienste","sos"],["v-meter","Zähler","meter"],["v-nk","Nebenkosten","euro"],["v-craft","Handwerker","craft"],["v-set","Einstellungen","gear"]],
   owner:[["o-start","Übersicht","home"],["o-strom","Stromkreise","bolt"],["o-plans","Pläne","map"],["o-tasks","Wartung","bell"],["o-meter","Zähler","meter"],["o-docs","Verträge","shield"],["o-waste","Müll","waste"],["o-sos","Notdienste","sos"],["o-craft","Handwerker","craft"],["o-set","Einstellungen","gear"]],
   janitor:[["h-start","Übersicht","home"],["h-tasks","Offene Aufgaben","check"],["h-report","Berichte","units"],["h-house","Hausinfos","house"],["h-set","Einstellungen","gear"]],
   tenant:[["t-start","Start","home"],["t-tasks","Aufgaben","check"],["t-flat","Meine Wohnung","flat"],["t-dmg","Meldungen","damage"],["t-meter","Zähler","meter"],["t-msg","Nachrichten","chat"],["t-house","Haus","house"],["t-set","Einstellungen","gear"]]};
@@ -1063,7 +1064,7 @@ function fd(f){return Object.fromEntries(new FormData(f).entries())}
 function on(sel,ev,fn){document.querySelectorAll(sel).forEach(el=>el.addEventListener(ev,e=>fn(e,el)));}
 function setRole(v){ if(v==="landlord"||v==="owner"||v==="janitor"){S.role=v;} else {S.role="tenant";S.tenantView=v;} state.unit=null;state.mscan=null;save(); location.hash=""; render(); scrollTo(0,0); }
 function wire(){
-  wirePP();wireExtra();
+  wirePP();wireExtra();wireNK();
   on("[data-unit]","click",(e,b)=>{state.unit=b.dataset.unit;state.unitTab="akte";state.lf="";render();});
   on("#back","click",()=>{state.unit=null;render();});
   on("[data-utab]","click",(e,b)=>{state.unitTab=b.dataset.utab;render();});
@@ -1330,12 +1331,16 @@ function wireOnboard(){
 }
 
 /* ---------- Einstellungen ---------- */
-const PRICES={free:"1 Wohnung kostenlos",unit:1.0,ownerPremium:2.99};
+// Preise laut Businessplan: Vermieter 1. Wohnung gratis, dann 1 € je Wohnung und Monat bei Jahreszahlung (1,20 € monatlich),
+// Verwaltung ab 50 Wohnungen 0,80 € je Wohnung (mind. 40 € im Monat), Eigenheim Plus 2,49 €
+const PRICES={unitYear:1.0,unitMonth:1.2,bulkFrom:50,bulkYear:0.8,bulkMin:40,ownerPlus:2.49};
+function priceFor(n,yearly){if(n<=1)return 0;if(n>=PRICES.bulkFrom){const v=Math.max(PRICES.bulkMin,n*PRICES.bulkYear);return yearly?v:Math.round(v*1.2*100)/100;}return (n-1)*(yearly?PRICES.unitYear:PRICES.unitMonth);}
 function settingsView(){const adm=S.role==="landlord"||S.role==="owner";const h=S.house||{};const sd=state.setData||{};
   if(isLive()&&!state.setLoading&&!state.setData){state.setLoading=true;Promise.all([adm?BE.listMembers().catch(()=>[]):[],adm?BE.planInfo().catch(()=>null):null]).then(([members,plan])=>{state.setData={members,plan};state.setLoading=false;render();});}
   const units=S.units.length;const plan=sd.plan?.plan||"free";
-  const link=S.role==="owner"?import.meta.env.VITE_STRIPE_LINK_OWNER:import.meta.env.VITE_STRIPE_LINK_LANDLORD;
-  const payUrl=link?`${link}?client_reference_id=${encodeURIComponent(BE.info().pid||"")}&prefilled_email=${encodeURIComponent(S.session.email||"")}`:"";
+  const withRef=link=>link?`${link}?client_reference_id=${encodeURIComponent(BE.info().pid||"")}&prefilled_email=${encodeURIComponent(S.session.email||"")}`:"";
+  const payUrl=withRef(S.role==="owner"?import.meta.env.VITE_STRIPE_LINK_OWNER:import.meta.env.VITE_STRIPE_LINK_LANDLORD);
+  const payUrlYear=S.role==="owner"?"":withRef(import.meta.env.VITE_STRIPE_LINK_LANDLORD_YEAR);
   return `<h2>Einstellungen</h2>
   ${adm?`<section class="box"><h3>${S.role==="owner"?"Dein Haus":"Haus und Verwaltung"}</h3><form class="add" id="f-house" style="border:0;padding:0">
     <label style="flex:2 1 240px">Name<input name="name" required value="${esc(h.name||"")}"></label>
@@ -1347,9 +1352,10 @@ function settingsView(){const adm=S.role==="landlord"||S.role==="owner";const h=
     ${isLive()?`<div class="row"><button type="button" class="primary" id="jinv">Einladungscode für Hausmeister erzeugen</button></div>${state.jcode?`<div class="callout">Code für den Hausmeister: <b class="mono">${esc(state.jcode)}</b> (60 Tage gültig). Er wählt in der App „Hausmeister? Hier mit Code anmelden“.<div class="row" style="margin-top:8px"><button type="button" data-copy="${esc(state.jcode)}">Code kopieren</button></div></div>`:""}`:""}</section>`:""}
   ${adm&&isLive()?`<section class="box"><h3>Zugänge</h3><div class="list">${(sd.members||[]).map(m=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(m.name||"ohne Namen")}</div><div class="d">${esc({owner:"Eigentümer",manager:"Verwaltung",janitor:"Hausmeister"}[m.role])} · seit ${esc(fmtD(String(m.created_at).slice(0,10)))}</div></div>${m.role==="janitor"?`<button type="button" class="ghost" data-rmmember="${m.user_id}">Entfernen</button>`:""}</div>`).join("")||'<p class="small muted">Wird geladen…</p>'}</div><p class="small muted" style="margin:0">Mieter verwaltest du unter Mieter.</p></section>`:""}
   ${adm?`<section class="box"><div class="row spread"><h3>Abo</h3><span class="pill ${plan==="free"?"p-mute":"p-ok"}">${plan==="free"?"kostenlos":"aktiv"}</span></div>
-    ${S.role==="owner"?`<p style="margin:0">Hauswerk für dein Eigenheim ist kostenlos. <b>Premium</b> für ${eur(PRICES.ownerPremium)} im Monat bringt unbegrenzt Fotos und Pläne, Erinnerungen per E-Mail und Export für die Versicherung.</p>`
-    :`<p style="margin:0">Die erste Wohnung ist kostenlos, danach kostet jede Wohnung ${eur(PRICES.unit)} im Monat. Mieter und Hausmeister zahlen nie etwas. Du hast <b>${units}</b> Wohnung${units===1?"":"en"}: ${units<=1?"kostenlos":`<b>${eur((units-1)*PRICES.unit)}</b> im Monat`}.</p>`}
-    ${plan==="free"&&payUrl?`<div class="row"><a class="btn primary" href="${esc(payUrl)}" target="_blank" rel="noopener">Abo abschließen</a><span class="small muted">sicher über Stripe, monatlich kündbar</span></div>`:plan==="free"?'<p class="small muted" style="margin:0">Bezahlen ist bald möglich. Bis dahin ist alles kostenlos.</p>':`<p class="small muted" style="margin:0">Aktiv bis ${esc(fmtD(sd.plan?.plan_until||""))}.</p>`}</section>`:""}
+    ${S.role==="owner"?`<p style="margin:0">Hauswerk für dein Eigenheim ist kostenlos. <b>Eigenheim Plus</b> für ${eur(PRICES.ownerPlus)} im Monat bringt unbegrenzt Fotos und Pläne, Erinnerungen per E-Mail und Export für die Versicherung.</p>`
+    :`<p style="margin:0">Die erste Wohnung ist kostenlos. Jede weitere kostet ${eur(PRICES.unitYear)} im Monat bei jährlicher Zahlung oder ${eur(PRICES.unitMonth)} bei monatlicher Zahlung. Ab ${PRICES.bulkFrom} Wohnungen kostet jede ${eur(PRICES.bulkYear)} (mindestens ${eur(PRICES.bulkMin)} im Monat). Mieter und Hausmeister zahlen nie etwas.</p>
+    <p style="margin:0">Du hast <b>${units}</b> Wohnung${units===1?"":"en"}: ${units<=1?"<b>kostenlos</b>":`<b>${eur(priceFor(units,true))}</b> im Monat bei jährlicher Zahlung (${eur(priceFor(units,true)*12)} im Jahr) oder ${eur(priceFor(units,false))} bei monatlicher Zahlung`}.</p>`}
+    ${plan==="free"&&(payUrl||payUrlYear)?`<div class="row">${payUrlYear?`<a class="btn primary" href="${esc(payUrlYear)}" target="_blank" rel="noopener">Jährlich zahlen</a>`:""}${payUrl?`<a class="btn ${payUrlYear?"":"primary"}" href="${esc(payUrl)}" target="_blank" rel="noopener">${payUrlYear?"Monatlich zahlen":"Abo abschließen"}</a>`:""}<span class="small muted">sicher über Stripe</span></div>`:plan==="free"?'<p class="small muted" style="margin:0">Bezahlen ist bald möglich. Bis dahin ist alles kostenlos.</p>':`<p class="small muted" style="margin:0">Aktiv bis ${esc(fmtD(sd.plan?.plan_until||""))}.</p>`}</section>`:""}
   <section class="box"><h3>Konto</h3><div class="pairs"><span>E-Mail</span><b>${esc(S.session.email||"–")}</b><span>Rolle</span><b>${esc(ROLE_LABEL[S.session.role]||"")}</b></div>
     ${state.places&&state.places.length>1?`<label class="small muted" style="display:flex;flex-direction:column;gap:4px">Haus wechseln<select id="placesel">${state.places.map(p=>`<option value="${p.pid}" ${p.pid===BE.info().pid?"selected":""}>${esc(p.name)} (${esc({owner:"Eigentümer",manager:"Verwaltung",janitor:"Hausmeister",tenant:"Mieter"}[p.role])})</option>`).join("")}</select></label>`:""}
     <div class="row"><span class="small muted">Schriftgröße</span>${sizeCtl()}</div>
@@ -1371,7 +1377,9 @@ function wireExtra(){
   on("#delme","click",()=>{state.delme=true;render();});on("#delmeno","click",()=>{state.delme=false;render();});
   on("#delmeok","click",async()=>{try{await BE.deleteAccount();S=blank();state.delme=false;location.hash="";render();toast("Dein Konto wurde gelöscht.");}catch(err){toast(err.message);}});
   on("[data-print]","click",()=>window.print());
-  on("[data-file]","click",(e,b)=>{if(b.dataset.file)window.open(b.dataset.file,"_blank","noopener");else toast("Zu diesem Eintrag ist noch keine Datei hinterlegt.");});
+  on("[data-file]","click",async(e,b)=>{const f=b.dataset.file;if(!f){toast("Zu diesem Eintrag ist noch keine Datei hinterlegt.");return;}
+    if(/^data:text\/html|\.html(\?|$)/.test(f)){const w=window.open("","_blank");try{const t=await (await fetch(f)).text();const url=URL.createObjectURL(new Blob([t],{type:"text/html"}));if(w)w.location=url;else window.open(url,"_blank");}catch{w&&w.close();toast("Die Datei konnte nicht geladen werden.");}return;}
+    window.open(f,"_blank","noopener");});
   // Wohnungen
   on("#f-unitnew","submit",(e,f)=>{e.preventDefault();const d=fd(f);const u={id:BE.uuid(),hnr:d.hnr.trim(),name:`Nr. ${d.hnr.trim()}, ${d.label.trim()}`,size:Number(d.size)||0,rooms:Number(d.rooms)||0,floor:d.floor,tenant:null,lease:null,meters:[],circuits:[],devices:[],docs:[],tenancies:[]};change(()=>{S.units.push(u);state.unitnew=false;});toast("Wohnung angelegt.");});
   on("#unitnewbtn","click",()=>{state.unitnew=!state.unitnew;render();});
@@ -1420,6 +1428,92 @@ function wasteEditBox(W){return `<section class="box"><h3>Abfuhrtermine importie
   <form class="add" id="f-ics" style="border:0;padding:0"><label style="flex:1 1 260px">Kalender-Datei (.ics)<input name="ics" type="file" accept=".ics,text/calendar" required></label><button class="primary" type="submit">Importieren</button></form>
   ${W.source?.map?`<div class="ftbl"><table class="keep"><thead><tr><th>Name beim Entsorger</th><th>Tonne in Hauswerk</th></tr></thead><tbody>${Object.entries(W.source.map).map(([k,v])=>`<tr><td>${esc(k)}</td><td><select data-wmap="${esc(k)}">${W.bins.map(b=>`<option ${b.type===v?"selected":""}>${esc(b.type)}</option>`).join("")}<option ${v==="ignorieren"?"selected":""}>ignorieren</option></select></td></tr>`).join("")}</tbody></table></div>`:""}
   <h3 style="font-size:1rem">Standorte der Tonnen</h3><div class="fields">${W.bins.map((b,i)=>`<label style="flex:1 1 200px">${esc(b.type)}<input data-binloc="${i}" value="${esc(b.loc||"")}" placeholder="z. B. Hof, links"></label>`).join("")}</div></section>`;}
+
+
+/* ================= Nebenkostenabrechnung (Betriebskosten nach BetrKV, Heizkosten nach HeizkostenV) ================= */
+const NK_KINDS=["Grundsteuer","Wasser und Abwasser","Heizung","Warmwasser","Aufzug","Straßenreinigung","Müllabfuhr","Gebäudereinigung","Gartenpflege","Allgemeinstrom (Beleuchtung)","Schornsteinfeger","Gebäudeversicherung","Haftpflichtversicherung","Hauswart","Kabel/Antenne","Wartung Rauchmelder","Sonstige Betriebskosten"];
+const NK_KEYS={area:"nach Wohnfläche",units:"nach Wohnungen",persons:"nach Personen",usage:"nach Verbrauch (Zähler)"};
+const NK_DEFAULT_KEY={"Heizung":"usage","Warmwasser":"usage","Wasser und Abwasser":"usage","Müllabfuhr":"persons"};
+const NK_DEFAULT_METER={"Heizung":"Wärme","Warmwasser":"Wasser warm","Wasser und Abwasser":"Wasser kalt"};
+const dayN=s=>Math.round(D(s)/864e5);
+function readingAt(m,date){const r=[...(m.readings||[])].sort((a,b)=>a.d.localeCompare(b.d));if(!r.length)return null;
+  if(date<=r[0].d)return r[0].v;if(date>=r.at(-1).d)return r.at(-1).v;
+  for(let i=1;i<r.length;i++)if(r[i].d>=date){const a=r[i-1],b=r[i];const f=(dayN(date)-dayN(a.d))/Math.max(1,dayN(b.d)-dayN(a.d));return a.v+(b.v-a.v)*f;}return r.at(-1).v;}
+function usageOf(u,type,from,to){return u.meters.filter(m=>m.type===type).reduce((s,m)=>{const a=readingAt(m,from),b=readingAt(m,to);return s+(a==null||b==null?0:Math.max(0,b-a));},0);}
+function nkState(){S.nk=S.nk||{periods:{}};return S.nk;}
+function nkKey(){const y=state.nky||String(new Date().getFullYear()-1);const h=state.nkh&&houses().includes(state.nkh)?state.nkh:houses()[0]||"";return {y,h,key:y+"|"+h};}
+function nkPeriod(){const {y,h,key}=nkKey();const N=nkState();if(!N.periods[key])N.periods[key]={from:`${y}-01-01`,to:`${y}-12-31`,costs:[],persons:{},varShare:70,sent:{}};return {y,h,key,P:N.periods[key]};}
+// Rechnet die Abrechnung: für jede Mietzeit im Zeitraum den Anteil je Kostenart, Leerstand trägt der Vermieter
+function nkCalc(P,h){
+  const units=S.units.filter(u=>u.hnr===h&&!u.pseudo);const from=P.from,to=P.to;const days=dayN(to)-dayN(from)+1;
+  const slots=[];
+  units.forEach(u=>{const tcs=(u.tenancies||[]).filter(t=>(t.from||"0000")<=to&&(!t.to||t.to>=from));let covered=0;
+    tcs.forEach(t=>{const a=t.from&&t.from>from?t.from:from,b=t.to&&t.to<to?t.to:to;const d=dayN(b)-dayN(a)+1;if(d<=0)return;covered+=d;
+      const ten=t.tenant?tenantById(t.tenant):null;const lease=(ten&&ten.active&&u.tenant===ten.id)?u.lease:t.lease;
+      slots.push({u,t,name:t.name,from:a,to:b,days:d,f:d/days,nk:Number(lease?.nk)||0,tenantId:t.tenant||t.id});});
+    if(covered<days)slots.push({u,t:null,name:"Leerstand (Vermieter)",from,to,days:days-covered,f:(days-covered)/days,nk:0,vacant:true});});
+  const sum=(arr,fn)=>arr.reduce((s,x)=>s+fn(x),0);
+  const totalArea=sum(units,u=>Number(u.size)||0)||1;const totalUnits=units.length||1;
+  const pers=s=>s.vacant?1:(Number(P.persons[s.tenantId])||1);const personDays=sum(slots,s=>pers(s)*s.days)||1;
+  const lines=P.costs.map(c=>{const amt=Number(c.amount)||0;const shares=new Map();
+    if(c.key==="usage"){const type=c.meter||"Wärme";const tot=sum(units,u=>usageOf(u,type,from,to));const varS=(c.key==="usage"&&/Heizung|Warmwasser/.test(c.kind)?(Number(P.varShare)||70):100)/100;
+      slots.forEach(s=>{const fixed=amt*(1-varS)*((Number(s.u.size)||0)/totalArea)*s.f;const uu=usageOf(s.u,type,s.from,s.to);const variable=tot>0?amt*varS*(uu/tot):amt*varS*((Number(s.u.size)||0)/totalArea)*s.f;shares.set(s,fixed+variable);});}
+    else if(c.key==="persons")slots.forEach(s=>shares.set(s,amt*pers(s)*s.days/personDays));
+    else if(c.key==="units")slots.forEach(s=>shares.set(s,amt/totalUnits*s.f));
+    else slots.forEach(s=>shares.set(s,amt*((Number(s.u.size)||0)/totalArea)*s.f));
+    return {c,shares};});
+  const res=slots.map(s=>{const items=lines.map(l=>({kind:l.c.kind,key:l.c.key,amount:Number(l.c.amount)||0,share:l.shares.get(s)||0}));const total=items.reduce((a,b)=>a+b.share,0);
+    const months=s.days/ (days/12);const paid=s.vacant?0:Math.round(s.nk*months*100)/100;return {...s,items,total,paid,diff:paid-total};});
+  return {slots:res,total:sum(P.costs,c=>Number(c.amount)||0),days};}
+function nkLetter(r,P,h){const u=r.u;const due=addDays(P.to,365);return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Betriebskostenabrechnung ${esc(P.from.slice(0,4))}</title><style>body{font:14px/1.5 -apple-system,Segoe UI,sans-serif;max-width:760px;margin:30px auto;padding:0 20px;color:#111}table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1px solid #ddd;text-align:left}td.n,th.n{text-align:right}h1{font-size:22px}.sum td{font-weight:700;border-top:2px solid #111}</style></head><body>
+  <p>${esc(S.house.name||"")}<br>${esc(street())}, ${esc(S.house.city||"")}</p><p>An: ${esc(r.name)}<br>${esc(street())} ${esc(u.hnr)}, ${esc(short(u))}</p>
+  <h1>Betriebskostenabrechnung ${fmtD(P.from)} bis ${fmtD(P.to)}</h1>
+  <p>Ihr Nutzungszeitraum: ${fmtD(r.from)} bis ${fmtD(r.to)} (${r.days} Tage). Wohnfläche ${num(u.size,1)} m².</p>
+  <table><thead><tr><th>Kostenart</th><th>Verteilung</th><th class="n">Gesamtkosten Haus</th><th class="n">Ihr Anteil</th></tr></thead><tbody>
+  ${r.items.map(i=>`<tr><td>${esc(i.kind)}</td><td>${esc(NK_KEYS[i.key])}</td><td class="n">${eur(i.amount)}</td><td class="n">${eur(i.share)}</td></tr>`).join("")}
+  <tr class="sum"><td colspan="3">Ihre Kosten</td><td class="n">${eur(r.total)}</td></tr>
+  <tr><td colspan="3">Ihre Vorauszahlungen</td><td class="n">${eur(r.paid)}</td></tr>
+  <tr class="sum"><td colspan="3">${r.diff>=0?"Guthaben für Sie":"Nachzahlung"}</td><td class="n">${eur(Math.abs(r.diff))}</td></tr></tbody></table>
+  <p>${r.diff>=0?"Das Guthaben überweisen wir Ihnen in den nächsten Wochen oder verrechnen es mit der nächsten Miete.":"Bitte überweisen Sie die Nachzahlung innerhalb von 30 Tagen nach Erhalt dieser Abrechnung."}</p>
+  <p style="font-size:12px;color:#555">Die Belege können Sie nach Absprache einsehen. Einwendungen gegen diese Abrechnung sind spätestens zwölf Monate nach Zugang mitzuteilen (§ 556 Abs. 3 BGB). Bei Heiz- und Warmwasserkosten wurden ${esc(String(P.varShare))} % nach Verbrauch und der Rest nach Wohnfläche verteilt (HeizkostenV).</p>
+  <p style="font-size:12px;color:#555">Erstellt mit Hauswerk am ${fmtD(today())}. Abrechnungsfrist: Diese Abrechnung muss Ihnen bis ${fmtD(due)} zugehen.</p></body></html>`;}
+V["v-nk"]=()=>{
+  const {y,h,P}=nkPeriod();const R=nkCalc(P,h);const years=[0,1,2,3].map(i=>String(new Date().getFullYear()-i));
+  const deadline=addDays(P.to,365);const dl=daysUntil(deadline);
+  return `<div><div class="eyebrow">Betriebskosten nach BetrKV, Heizkosten nach HeizkostenV</div><h2>Nebenkostenabrechnung</h2></div>
+  <section class="box filterbox"><div class="fstep"><span class="fnum">1</span><span class="flabel">Jahr und Haus</span></div>
+    <div class="row"><div class="seg tabs">${years.map(x=>`<button type="button" data-nky="${x}" aria-pressed="${x===y}">${x}</button>`).join("")}</div><div class="seg tabs">${houses().map(x=>`<button type="button" data-nkh="${esc(x)}" aria-pressed="${x===h}">${esc(street())} ${esc(x)}</button>`).join("")}</div></div>
+    <div class="fields"><label style="flex:0 1 170px">Zeitraum von<input type="date" data-nkp="from" value="${P.from}"></label><label style="flex:0 1 170px">bis<input type="date" data-nkp="to" value="${P.to}"></label><label style="flex:0 1 220px">Heizung/Warmwasser nach Verbrauch<select data-nkp="varShare">${[50,60,70].map(v=>`<option value="${v}" ${Number(P.varShare)===v?"selected":""}>${v} %</option>`).join("")}</select></label></div>
+    <p class="small ${dl<60?"err":"muted"}" style="margin:0">Die Abrechnung muss den Mietern bis <b>${fmtD(deadline)}</b> zugehen${dl>=0?` (noch ${dl} Tage)`:", die Frist ist abgelaufen: Nachforderungen sind dann meist ausgeschlossen"}.</p></section>
+  <section class="box"><div class="fstep"><span class="fnum">2</span><span class="flabel">Kosten des Hauses (aus Rechnungen und Bescheiden)</span></div>
+    ${P.costs.length?`<div class="ftbl"><table class="keep"><thead><tr><th>Kostenart</th><th>Verteilung</th><th style="width:8em">Betrag</th><th class="c-ck"></th></tr></thead><tbody>${P.costs.map((c,i)=>`<tr><td>${esc(c.kind)}</td><td><select data-nkck="${i}">${Object.entries(NK_KEYS).map(([k,l])=>`<option value="${k}" ${c.key===k?"selected":""}>${l}</option>`).join("")}</select>${c.key==="usage"?`<select data-nkcm="${i}" style="margin-top:4px">${METER_TYPES.map(([t])=>`<option ${c.meter===t?"selected":""}>${t}</option>`).join("")}</select>`:""}</td><td><input data-nkca="${i}" inputmode="decimal" value="${esc(String(c.amount).replace(".",","))}"></td><td class="c-ck"><button type="button" class="ghost mini" data-nkcdel="${i}" aria-label="Entfernen">✕</button></td></tr>`).join("")}</tbody></table></div><p style="margin:0"><b>Summe ${eur(R.total)}</b></p>`:'<p class="muted small" style="margin:0">Noch keine Kosten eingetragen.</p>'}
+    <form class="add" id="f-nkcost"><label style="flex:2 1 220px">Kostenart<select name="kind">${NK_KINDS.map(k=>`<option>${k}</option>`).join("")}</select></label><label style="flex:0 1 140px">Betrag €<input name="amount" inputmode="decimal" required placeholder="1.234,56"></label><button class="primary" type="submit">Hinzufügen</button></form>
+    ${P.costs.length?"":'<button type="button" class="mini" id="nkprev">Kostenarten vom Vorjahr übernehmen</button>'}</section>
+  <section class="box"><div class="fstep"><span class="fnum">3</span><span class="flabel">Ergebnis je Mietpartei</span></div>
+    ${P.costs.some(c=>c.key==="persons")?`<div class="fields">${R.slots.filter(s=>!s.vacant).map(s=>`<label style="flex:1 1 200px">Personen: ${esc(s.name)}<input type="number" min="1" data-nkpers="${esc(s.tenantId)}" value="${esc(P.persons[s.tenantId]||1)}"></label>`).join("")}</div>`:""}
+    <div class="tbl"><table><thead><tr><th>Mietpartei</th><th>Zeitraum</th><th class="num">Kosten</th><th class="num">Vorauszahlung</th><th class="num">Ergebnis</th><th></th></tr></thead><tbody>
+    ${R.slots.map((s,i)=>`<tr><td><b>${esc(s.name)}</b><br><span class="small muted">${esc(short(s.u))}</span></td><td>${s.vacant?`${s.days} Tage ohne Mieter`:`${fmtD(s.from)} bis ${fmtD(s.to)}`}</td><td class="num">${eur(s.total)}</td><td class="num">${s.vacant?"–":eur(s.paid)}</td><td class="num">${s.vacant?`<span class="pill p-mute">trägt Vermieter</span>`:`<span class="pill ${s.diff>=0?"p-ok":"p-warn"}">${s.diff>=0?"Guthaben ":"Nachzahlung "}${eur(Math.abs(s.diff))}</span>`}</td><td>${s.vacant?"":`<div class="row"><button type="button" class="mini" data-nkshow="${i}">Ansehen</button>${s.t&&s.t.tenant&&tenantById(s.t.tenant)?.active?(P.sent[s.tenantId]?`<span class="pill p-ok">gesendet ${esc(fmtD(P.sent[s.tenantId]))}</span>`:`<button type="button" class="mini primary" data-nksend="${i}">An Mieter senden</button>`):""}</div>`}</td></tr>`).join("")||'<tr><td colspan="6" class="muted">Keine Wohnungen in diesem Haus.</td></tr>'}</tbody></table></div>
+    <p class="small muted" style="margin:0">Verbrauch wird aus den Zählerständen der Wohnungen zum Beginn und Ende des Zeitraums berechnet (zwischen zwei Ablesungen anteilig). Wer nur einen Teil des Jahres gewohnt hat, zahlt anteilig nach Tagen.</p></section>`;
+};
+function wireNK(){
+  if(route()!=="v-nk")return;
+  const P=()=>nkPeriod().P;
+  on("[data-nky]","click",(e,b)=>{state.nky=b.dataset.nky;render();});
+  on("[data-nkh]","click",(e,b)=>{state.nkh=b.dataset.nkh;render();});
+  on("[data-nkp]","change",(e,i)=>change(()=>{P()[i.dataset.nkp]=i.dataset.nkp==="varShare"?Number(i.value):i.value;}));
+  on("#f-nkcost","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>P().costs.push({id:BE.uuid(),kind:d.kind,amount:Number(String(d.amount).replace(/\./g,"").replace(",","."))||0,key:NK_DEFAULT_KEY[d.kind]||"area",meter:NK_DEFAULT_METER[d.kind]||""}));});
+  on("[data-nkca]","change",(e,i)=>change(()=>{P().costs[Number(i.dataset.nkca)].amount=Number(String(i.value).replace(/\./g,"").replace(",","."))||0;}));
+  on("[data-nkck]","change",(e,s)=>change(()=>{const c=P().costs[Number(s.dataset.nkck)];c.key=s.value;if(s.value==="usage"&&!c.meter)c.meter="Wärme";}));
+  on("[data-nkcm]","change",(e,s)=>change(()=>{P().costs[Number(s.dataset.nkcm)].meter=s.value;}));
+  on("[data-nkcdel]","click",(e,b)=>change(()=>P().costs.splice(Number(b.dataset.nkcdel),1)));
+  on("[data-nkpers]","change",(e,i)=>change(()=>{P().persons[i.dataset.nkpers]=Math.max(1,Number(i.value)||1);}));
+  on("#nkprev","click",()=>{const {y,h}=nkKey();const prev=nkState().periods[(Number(y)-1)+"|"+h];if(!prev||!prev.costs.length){toast("Für das Vorjahr ist nichts eingetragen.");return;}change(()=>{P().costs=prev.costs.map(c=>({...c,id:BE.uuid()}));P().varShare=prev.varShare;});toast("Kostenarten und Beträge vom Vorjahr übernommen. Bitte Beträge anpassen.");});
+  const letter=i=>{const {h,P:PP}=nkPeriod();const r=nkCalc(PP,h).slots[i];return {r,html:nkLetter(r,PP,h),PP};};
+  on("[data-nkshow]","click",(e,b)=>{const {html}=letter(Number(b.dataset.nkshow));const w=window.open("","_blank");if(w){w.document.write(html);w.document.close();}else toast("Bitte Pop-ups erlauben.");});
+  on("[data-nksend]","click",(e,b)=>{const {r,html,PP}=letter(Number(b.dataset.nksend));const data="data:text/html;base64,"+btoa(unescape(encodeURIComponent(html)));
+    change(()=>{r.u.docs.push({id:BE.uuid(),t:`Betriebskostenabrechnung ${PP.from.slice(0,4)}`,d:today(),scope:"tenancy",file:data});S.messages.push({id:BE.uuid(),unit:r.u.id,from:"landlord",text:`Ihre Betriebskostenabrechnung ${PP.from.slice(0,4)} liegt unter „Meine Wohnung“ bereit. Ergebnis: ${r.diff>=0?"Guthaben":"Nachzahlung"} ${eur(Math.abs(r.diff))}.`,at:Date.now(),unreadT:true});PP.sent[r.tenantId]=today();});
+    toast(`Abrechnung an ${r.name} gesendet.`);});
+}
 
 S=blank();
 boot();

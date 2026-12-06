@@ -24,7 +24,7 @@ In GitHub unter Settings > Secrets and variables > Actions: `SUPABASE_DB_URL` un
 
 ## 4. Bezahlen: Stripe (keine Grundgebühr)
 1. Stripe-Konto anlegen, zwei Abo-Produkte: „Hauswerk Vermieter“ (pro Wohnung, Menge anpassbar) und „Hauswerk Premium“.
-2. Für beide einen **Payment Link** erstellen, Links in `VITE_STRIPE_LINK_LANDLORD` und `VITE_STRIPE_LINK_OWNER` eintragen.
+2. Für beide einen **Payment Link** erstellen, Links in `VITE_STRIPE_LINK_LANDLORD` (1,20 € je Wohnung monatlich), `VITE_STRIPE_LINK_LANDLORD_YEAR` (12 € je Wohnung jährlich) und `VITE_STRIPE_LINK_OWNER` (2,49 € monatlich) eintragen. Beim Vermieter-Link „Kunden können Menge anpassen“ aktivieren, Menge = Wohnungen minus 1.
 3. Webhook: `supabase functions deploy stripe-webhook --no-verify-jwt`, Adresse in Stripe als Webhook eintragen (Ereignisse `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`), Geheimnisse mit `supabase secrets set` hinterlegen.
 
 ## 5. Android: Google Play (einmalig 25 $)
