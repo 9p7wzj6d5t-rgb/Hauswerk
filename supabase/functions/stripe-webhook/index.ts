@@ -18,9 +18,11 @@ Deno.serve(async (req) => {
   const until = (ts?: number | null) => (ts ? new Date(ts * 1000).toISOString().slice(0, 10) : null);
   // Bezahlte Wohnungen = Menge im Abo; Module aus den Metadaten des Preises (z. B. modules = "uebergabe,hausmeister"), sonst alle
   const extra = (sub: Stripe.Subscription) => {
-    const it = sub.items.data[0];
-    const mods = String(it?.price?.metadata?.modules ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-    return { plan_units: it?.quantity ?? 0, ...(mods.length ? { modules: mods } : {}) };
+    // Mehrere Posten möglich (z. B. Basis + WEG-Modul): Module zusammenführen, Wohnungen = größte Menge
+    const items = sub.items.data;
+    const mods = [...new Set(items.flatMap((it) => String(it?.price?.metadata?.modules ?? "").split(",").map((x) => x.trim()).filter(Boolean)))];
+    const all = items.some((it) => !String(it?.price?.metadata?.modules ?? "").trim());
+    return { plan_units: Math.max(0, ...items.map((it) => it?.quantity ?? 0)), ...(all ? { modules: null } : mods.length ? { modules: mods } : {}) };
   };
   if (event.type === "checkout.session.completed") {
     const s = event.data.object as Stripe.Checkout.Session;

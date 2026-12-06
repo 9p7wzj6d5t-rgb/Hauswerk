@@ -62,3 +62,7 @@ Danach sieht Jan unter Einstellungen den Bereich „Betreiber: Kunden und Module
 Module: uebergabe, hausmeister, hausalltag, zaehler, nebenkosten, finanzen, solar. Ohne festgelegte Module hat ein Kunde alles (private Vermieter).
 Über Stripe: Preis-Metadaten `modules = "uebergabe,hausmeister"` setzen; die Menge im Abo zählt als bezahlte Wohnungen.
 Neue Liegenschaften können 30 Tage alles testen; danach ist ohne Abo nur 1 Wohnung möglich (Datenbank-Trigger).
+
+
+**WEG-Modul (Jan 06.12.):** eigener Stripe-Preis 0,30 € je Einheit und Monat (Menge = Einheiten), Preis-Metadaten `modules=weg`; der Webhook schaltet das Modul dann frei.
+Mehrere Posten im Abo werden zusammengeführt (Module vereinigt, Wohnungen = größte Menge). Ein Posten ohne `modules` bedeutet „alles“. Deckel: Summe der Module je Einheit nie über dem Staffelpreis; Komplett-Tarif deshalb als eigener Preis ohne `modules` anlegen statt Einzelmodule zu addieren. Monatliche Abbuchung erst ab 5 € (Stripe-Gebühr ca. 0,25 € + 1,5 %), darunter jährlich.
