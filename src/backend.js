@@ -215,7 +215,7 @@ function build({ prop, shared, units, tens, items, adm }, place) {
     house: { ...(src.house || {}), name: shared.name, street: shared.street, postcode: shared.postcode, town: shared.city, city: [shared.postcode, shared.city].filter(Boolean).join(" ") },
     units: [], tenants: [],
     houseMeters: src.houseMeters || [],
-    notices: it("notice"), messages: it("message"), damages: it("damage"), wegDocs: it("weg_doc"),
+    notices: it("notice"), messages: it("message"), damages: it("damage"), wegDocs: it("weg_doc"), staffMsgs: it("staff_msg"),
     assign: it("task"), reports: it("report"), unitLog: it("unit_log"), protocols: it("protocol"),
     cleaning: it("cleaning")[0] || { areas: ["Treppenhaus"], rhythm: 1, winter: false, overrides: {}, done: {}, swaps: [] },
     waste: src.waste || defaults.waste(),
@@ -318,6 +318,7 @@ function serialize(S, { kind }) {
     add("message", S.messages, (m) => ({ unit_id: m.unit, tenancy_id: tenancyAtDate(S, m.unit, iso(new Date(m.at))) }));
     add("damage", S.damages, (d) => ({ unit_id: d.unit || null }));
     add("weg_doc", S.wegDocs, (d) => ({ unit_id: d.unit || null }));
+    add("staff_msg", S.staffMsgs, () => ({}));
     add("task", S.assign, (a) => ({ unit_id: a.unit || null, to_janitor: a.to === "janitor" }));
     add("report", S.reports, () => ({}));
     add("unit_log", S.unitLog, (e) => {
@@ -386,7 +387,7 @@ async function signFiles(rows) {
 
 const KIND_OK = {
   tenant: ["message", "damage", "task", "cleaning"],
-  janitor: ["damage", "task", "report"],
+  janitor: ["damage", "task", "report", "staff_msg"],
   eigentuemer: ["damage"],
 };
 async function push(S) {

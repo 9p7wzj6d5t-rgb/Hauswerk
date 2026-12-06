@@ -59,6 +59,7 @@ function demo(){const d=demo0();const x=extraUnits();d.units.push(...x.units);d.
     d.units.forEach(u=>{const t=d.tenants.find(z=>z.id===u.tenant&&z.active);if(!t||!u.lease)return;let amt=(Number(u.lease.cold)||0)+(Number(u.lease.nk)||0);const dd=ms+"-02";if(dd>today())return;
       if(t.id==="t1"&&m===nowM)return;if(t.id==="t1"&&m===nowM-1)amt=500;tx.push({id:uid(),key:"demo|"+t.id+"|"+ms,d:dd,amt,name:t.name,iban:"",text:"Miete "+ms,hnr:u.hnr||"",type:"rent",tenant:t.id,tax:"inc_rent",src:"bank"});});}
   d.fin={tx,rules:{},cfg:{skr:"03",berater:"",mandant:"",afa:{}}};
+  const jn=d.janitor?.name||"Hausmeister";d.staffMsgs=[{id:uid(),staff:"demo-j",by:"me",byName:"Verwaltung",text:"Kannst du morgen früh die Heizung im Keller von Nr. 4 ansehen? Familie Albrecht meldet kalte Heizkörper.",at:Date.now()-26*36e5,unread:false},{id:uid(),staff:"demo-j",by:"demo-j",byName:jn,text:"Mache ich, bin um 9 Uhr da und melde mich.",at:Date.now()-25*36e5,unread:true}];
   return d;}
 function demo0(){
   const y=new Date().getFullYear();
@@ -297,7 +298,7 @@ const NAV={
   eigner:[["e-start","Übersicht","home"],["e-docs","Unterlagen","units"],["e-res","Beschlüsse","check"],["e-dmg","Melden","damage"]],
   landlord:[["v-start","Übersicht","home"],["v-units","Wohnungen","units"],["v-tenants","Personen","people"],["v-msg","Nachrichten","chat"],["v-dmg","Schäden","damage"],["v-tasks","Aufgaben","check"],["v-clean","Reinigung","clean"],["v-waste","Müll","waste"],["v-sos","Notdienste","sos"],["v-meter","Zähler","meter"],["v-nk","Nebenkosten","euro"],["v-fin","Finanzen","bank"],["v-weg","WEG","weg"],["v-solar","Solar","sun"],["v-craft","Handwerker","craft"],["v-set","Einstellungen","gear"]],
   owner:[["o-start","Übersicht","home"],["o-strom","Stromkreise","bolt"],["o-plans","Pläne","map"],["o-tasks","Wartung","bell"],["o-meter","Zähler","meter"],["o-solar","Solar","sun"],["o-docs","Verträge","shield"],["o-waste","Müll","waste"],["o-sos","Notdienste","sos"],["o-craft","Handwerker","craft"],["o-set","Einstellungen","gear"]],
-  janitor:[["h-start","Übersicht","home"],["h-tasks","Offene Aufgaben","check"],["h-report","Berichte","units"],["h-house","Hausinfos","house"],["h-set","Einstellungen","gear"]],
+  janitor:[["h-start","Übersicht","home"],["h-tasks","Offene Aufgaben","check"],["h-msg","Nachrichten","chat"],["h-report","Berichte","units"],["h-house","Hausinfos","house"],["h-set","Einstellungen","gear"]],
   tenant:[["t-start","Start","home"],["t-tasks","Aufgaben","check"],["t-flat","Meine Wohnung","flat"],["t-dmg","Meldungen","damage"],["t-meter","Zähler","meter"],["t-msg","Nachrichten","chat"],["t-house","Haus","house"],["t-set","Einstellungen","gear"]]};
 const state={unit:null,unitTab:"mieter",chat:null,meterUnit:null,meterId:null,mscan:null};
 const HIDDEN={landlord:["v-pp","v-ppview"],tenant:["t-ppview"],owner:[],janitor:[],eigner:[]};
@@ -391,6 +392,7 @@ V["v-msg"]=()=>{
   return `<h2>Nachrichten</h2>
   <section class="box"><h3>Aushang an Mieter</h3><p class="small muted" style="margin:0">Erscheint sofort bei allen Mietern des Hauses. Termine mit Datum übernehmen sie mit einem Tipp in ihren Kalender, mit Erinnerung am Vorabend.</p>
     <form class="add" id="f-notice" style="border:0;padding:0"><label style="flex:1 1 200px">An<select name="hnr"><option value="">Alle Häuser</option>${houses().map(h=>`<option value="${esc(h)}">${esc(street())} ${esc(h)}</option>`).join("")}</select></label><label>Titel<input name="title" required placeholder="z. B. Ablesung Heizung"></label><label style="flex:0 1 170px">Datum (optional)<input name="date" type="date"></label><label style="flex:1 1 100%">Text<textarea name="body" rows="2" required placeholder="Was sollen die Mieter wissen?"></textarea></label><button class="primary" type="submit">An alle senden</button></form></section>
+  ${staffChatBox()}
   <section class="box"><h3>Einzelnachrichten</h3>
     <label class="small muted" for="chatsel">Mieter (erst Hausnummer, dann Name)</label><select id="chatsel">${houses().map(h=>`<optgroup label="${esc(street())} ${esc(h)}">${sortUnits(occupied(h)).map(u=>{const n=S.messages.filter(m=>m.unit===u.id&&m.unread&&m.from==="tenant").length;return `<option value="${u.id}" ${u.id===cur?"selected":""}>${esc(tenantOf(u).name)} · ${esc(short(u))}${n?` (${n} neu)`:""}</option>`}).join("")}</optgroup>`).join("")}</select>
     ${cur?chatHtml(cur,"landlord"):""}</section>`;
@@ -1079,7 +1081,7 @@ function render(){
   if(S.session.role==="tenant"&&!(tenantById(S.session.tenantId)?.active)){S.session=null;save();render();toast("Dein Zugang wurde beendet.");return;}
   if(S.role==="tenant"&&!(me()&&me().active)){const t=S.tenants.find(x=>x.active);if(t)S.tenantView=t.id;else S.role="landlord";}
   const r=route();const nav=navFor(S.role);
-  $("#nav").innerHTML=nav.map(([k,l,i])=>{const b=k==="v-msg"?S.messages.filter(m=>m.unread&&m.from==="tenant").length:k==="v-dmg"?S.damages.filter(d=>d.status==="gemeldet").length:k==="t-msg"?S.messages.filter(m=>m.unit===myUnit()?.id&&m.from==="landlord"&&m.unreadT).length:k==="t-tasks"?(S.assign||[]).filter(a=>a.unit===myUnit()?.id&&a.status==="offen").length:k==="v-tasks"?(S.assign||[]).filter(a=>a.status==="erledigt"&&!a.seen).length:k==="h-tasks"?jOpen().length:0;return `<a href="#${k}" ${k===r?'aria-current="page"':""}>${icon(i)}<span style="flex:1">${l}</span>${b?`<span class="badge">${b}</span>`:""}</a>`}).join("");
+  $("#nav").innerHTML=nav.map(([k,l,i])=>{const b=k==="v-msg"?S.messages.filter(m=>m.unread&&m.from==="tenant").length+staffUnread(null):k==="h-msg"?staffUnread():k==="v-dmg"?S.damages.filter(d=>d.status==="gemeldet").length:k==="t-msg"?S.messages.filter(m=>m.unit===myUnit()?.id&&m.from==="landlord"&&m.unreadT).length:k==="t-tasks"?(S.assign||[]).filter(a=>a.unit===myUnit()?.id&&a.status==="offen").length:k==="v-tasks"?(S.assign||[]).filter(a=>a.status==="erledigt"&&!a.seen).length:k==="h-tasks"?jOpen().length:0;return `<a href="#${k}" ${k===r?'aria-current="page"':""}>${icon(i)}<span style="flex:1">${l}</span>${b?`<span class="badge">${b}</span>`:""}</a>`}).join("");
   const tabs=[...nav.slice(0,4),["mehr","Mehr","more"]];const tr=tabs.some(t=>t[0]===r)?r:"mehr";
   $("#tabbar").innerHTML=tabs.map(([k,l,i])=>`<a href="#${k}" ${k===tr?'aria-current="page"':""}>${icon(i)}<span>${({"Meldungen":"Meldungen","Meine Wohnung":"Wohnung","Offene Aufgaben":"Aufgaben"})[l]||l}</span></a>`).join("");
   $("#view").innerHTML=`<div style="display:flex;flex-direction:column;gap:18px">${V[r]()}</div>`;
@@ -1092,7 +1094,7 @@ function fd(f){return Object.fromEntries(new FormData(f).entries())}
 function on(sel,ev,fn){document.querySelectorAll(sel).forEach(el=>el.addEventListener(ev,e=>fn(e,el)));}
 function setRole(v){ if(v==="landlord"||v==="owner"||v==="janitor"){S.role=v;} else {S.role="tenant";S.tenantView=v;} state.unit=null;state.mscan=null;save(); location.hash=""; render(); scrollTo(0,0); }
 function wire(){
-  wirePP();wireExtra();wireNK();wireFin();wireImp();wireSolar();wirePflicht();wireOp();wireMieter();wireTeam();wireStart();wireWeg();wireWeg2();wirePlus();wireRent();
+  wirePP();wireExtra();wireNK();wireFin();wireImp();wireSolar();wirePflicht();wireOp();wireMieter();wireTeam();wireStart();wireWeg();wireWeg2();wirePlus();wireRent();wireStaffChat();
   on("[data-unit]","click",(e,b)=>{state.unit=b.dataset.unit;state.unitTab="akte";state.lf="";render();});
   on("#back","click",()=>{state.unit=null;render();});
   on("[data-utab]","click",(e,b)=>{state.unitTab=b.dataset.utab;render();});
@@ -1992,7 +1994,7 @@ function teamView(){const ms=teamMembers();const jan=S.janitor||{};const jOpen=(
     ${code?`<div class="callout">Code für <b>${esc(code.name)}</b> (${esc(ROLE_TXT[code.role])}): <b class="mono">${esc(code.code)}</b>, 60 Tage gültig. In der App auf „Mit Code anmelden“ tippen.
       <div class="row" style="margin-top:8px"><button type="button" data-copy="${esc(code.code)}">Code kopieren</button><a class="btn" href="mailto:?subject=${encodeURIComponent("Dein Zugang zu Hauswerk")}&body=${encodeURIComponent(`Hallo ${code.name},\n\ndein Code für Hauswerk: ${code.code}\nIn der App auf „Mit Code anmelden“ tippen und den Code eingeben. Er gilt 60 Tage.`)}">Per E-Mail schicken</a></div></div>`:""}
     <p class="small muted" style="margin:0">Hausmeister sieht Aufgaben, Schäden und das Haus, aber nicht Finanzen und Nebenkosten. Verwaltung darf alles. Mieter lädst du über „+ Mieter“ ein, weil sie zu einer Wohnung gehören.</p></section>
-  <section class="box"><h3>Zugänge</h3><div class="list">${ms.map(m=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(m.self?"Du":m.name||"ohne Namen")}</div><div class="d">${esc(ROLE_TXT[m.role]||m.role)}${m.created_at?` · seit ${esc(fmtD(String(m.created_at).slice(0,10)))}`:""}</div></div>${!m.self&&m.role!=="owner"?(state.rmAsk===m.user_id?`<div class="row"><button type="button" class="danger" data-rmmember="${esc(m.user_id)}">Ja, entfernen</button><button type="button" data-rmask="">Nein</button></div>`:`<button type="button" class="ghost" data-rmask="${esc(m.user_id)}">Entfernen</button>`):""}</div>`).join("")||'<p class="muted small" style="margin:0">Lädt …</p>'}</div>
+  <section class="box"><h3>Zugänge</h3><div class="list">${ms.map(m=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(m.self?"Du":m.name||"ohne Namen")}</div><div class="d">${esc(ROLE_TXT[m.role]||m.role)}${m.created_at?` · seit ${esc(fmtD(String(m.created_at).slice(0,10)))}`:""}</div>${m.role==="janitor"&&!m.self?`<button type="button" class="mini" data-schatgo="${esc(m.user_id)}" style="margin-top:6px">Nachricht${staffUnread(m.user_id)?` (${staffUnread(m.user_id)})`:""}</button>`:""}</div>${!m.self&&m.role!=="owner"?(state.rmAsk===m.user_id?`<div class="row"><button type="button" class="danger" data-rmmember="${esc(m.user_id)}">Ja, entfernen</button><button type="button" data-rmask="">Nein</button></div>`:`<button type="button" class="ghost" data-rmask="${esc(m.user_id)}">Entfernen</button>`):""}</div>`).join("")||'<p class="muted small" style="margin:0">Lädt …</p>'}</div>
     <p class="small muted" style="margin:0">Rolle ändern: Zugang entfernen und mit der neuen Rolle neu einladen.</p></section>
   ${hasMod("hausmeister")?`<section class="box"><div class="row spread"><h3>Hausmeister</h3><button type="button" class="primary" data-tasknew="__janitor">Aufgabe geben</button></div>
     <form class="add" id="f-janitor" style="border:0;padding:0"><label style="flex:2 1 200px">Name<input name="name" value="${esc(jan.name||"")}" placeholder="z. B. Herr Becker"></label><label style="flex:2 1 200px">Firma<input name="company" value="${esc(jan.company||"")}"></label><label style="flex:1 1 160px">Telefon<input name="phone" type="tel" value="${esc(jan.phone||"")}"></label><button type="submit">Speichern</button></form>
@@ -2437,6 +2439,31 @@ function wireRent(){
     change(()=>{const F=finState();F.dun=F.dun||{};(F.dun[t.id]=F.dun[t.id]||[]).push({d:today(),stage:st,amt:A.total,until});u.docs=u.docs||[];u.docs.push({id:BE.uuid(),t:`${DUN_STAGE[st]} ${fmtD(today())}`,d:today(),scope:"tenancy",file:data});
       S.messages.push({id:BE.uuid(),unit:u.id,from:"landlord",text:`${DUN_STAGE[st]}: Auf Ihrem Mietkonto sind ${eur(A.total)} offen. Bitte überweisen Sie den Betrag bis ${fmtD(until)}. Das Schreiben liegt unter „Meine Wohnung“.`,at:Date.now(),unreadT:true});});
     state.dun=null;state.dunStage=null;toast(`${DUN_STAGE[st]} an ${t.name} gesendet.`);});
+}
+
+/* ---------- Chat Verwaltung <-> einzelner Mitarbeiter (Hausmeister) ---------- */
+const myUid=()=>isLive()?BE.info().uid:(S.role==="janitor"?"demo-j":"me");
+const staffMsgs=()=>(S.staffMsgs=S.staffMsgs||[]);
+const staffThread=staff=>staffMsgs().filter(m=>m.staff===staff).sort((a,b)=>a.at-b.at);
+// ungelesen: für die Verwaltung alles, was der Mitarbeiter geschrieben hat; für den Mitarbeiter alles von der Verwaltung
+function staffUnread(staff){const me=myUid();return staffMsgs().filter(m=>(S.role==="janitor"?m.staff===me&&m.by!==me:(staff==null||m.staff===staff)&&m.by===m.staff)&&m.unread).length;}
+function staffMarkRead(staff){const me=myUid();let ch=false;staffMsgs().forEach(m=>{if(m.staff===staff&&m.unread&&(S.role==="janitor"?m.by!==me:m.by===m.staff)){m.unread=false;ch=true;}});if(ch)setTimeout(save,0);}
+const staffList=()=>teamMembers().filter(m=>!m.self&&m.role==="janitor");
+function staffChatHtml(staff,other){const me=myUid();const ms=staffThread(staff);staffMarkRead(staff);const jan=S.role==="janitor";
+  return `<div class="chat">${ms.map(m=>`<div class="bubble ${m.by===me?"mine":""}"><div>${esc(m.text)}</div><span>${esc(m.by===me?"Du":m.byName||other)} · ${esc(fmtT(m.at))}</span></div>`).join("")||`<p class="muted small">Noch keine Nachrichten mit ${esc(other)}.</p>`}</div>
+  ${jan?`<div class="row">${["Erledigt","Bin unterwegs","Bitte um Rückruf"].map(q=>`<button type="button" class="mini" data-squick="${esc(q)}">${esc(q)}</button>`).join("")}</div>`:""}
+  <form class="chatform" id="f-schat" data-staff="${esc(staff)}"><input name="text" required placeholder="Nachricht an ${esc(other)}" autocomplete="off"><button class="primary" type="submit">Senden</button></form>`;}
+function staffChatBox(){const L=staffList();if(!L.length)return "";const cur=L.find(m=>m.user_id===state.schat)?state.schat:(L.find(m=>staffUnread(m.user_id))||L[0]).user_id;const who=L.find(m=>m.user_id===cur);
+  return `<section class="box" id="staffchat"><div class="row spread"><h3>Mitarbeiter</h3>${L.length>1?`<div class="seg">${L.map(m=>{const n=staffUnread(m.user_id);return `<button type="button" data-schat="${esc(m.user_id)}" aria-pressed="${m.user_id===cur}">${esc(m.name||"Hausmeister")}${n?` (${n})`:""}</button>`}).join("")}</div>`:`<span class="small muted">${esc(who.name||"Hausmeister")} · ${esc(ROLE_TXT[who.role]||"")}</span>`}</div>
+    ${staffChatHtml(cur,who.name||"Hausmeister")}
+    <p class="small muted" style="margin:0">Jeder Mitarbeiter sieht nur sein eigenes Gespräch mit der Verwaltung, nie die Nachrichten der Mieter. Der Verlauf bleibt beim Haus, auch wenn jemand wechselt.</p></section>`;}
+V["h-msg"]=()=>`<h2>Nachrichten</h2><section class="box"><h3>Mit der Verwaltung</h3>${staffChatHtml(myUid(),"Verwaltung")}<p class="small muted" style="margin:0">Nur du und die Verwaltung sehen dieses Gespräch.</p></section>`;
+function wireStaffChat(){
+  const send=(staff,text)=>{text=String(text||"").trim();if(!text)return;const me=myUid();change(()=>staffMsgs().push({id:BE.uuid(),staff,by:me,byName:S.role==="janitor"?(S.janitor?.name||S.session?.name||"Hausmeister"):(S.session?.name||"Verwaltung"),text,at:Date.now(),unread:true}));};
+  on("#f-schat","submit",(e,f)=>{e.preventDefault();send(f.dataset.staff,new FormData(f).get("text"));});
+  on("[data-squick]","click",(e,b)=>send(myUid(),b.dataset.squick));
+  on("[data-schat]","click",(e,b)=>{state.schat=b.dataset.schat;render();});
+  on("[data-schatgo]","click",(e,b)=>{state.schat=b.dataset.schatgo;state.only=null;if(location.hash==="#v-msg")render();else location.hash="v-msg";setTimeout(()=>document.getElementById("staffchat")?.scrollIntoView({block:"start"}),50);});
 }
 
 S=blank();

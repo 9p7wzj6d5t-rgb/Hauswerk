@@ -1,0 +1,22 @@
+import { chromium } from "playwright-core";
+const url=process.argv[2];
+const b=await chromium.launch({executablePath:process.env.CHROME_PATH||"/usr/bin/google-chrome",args:["--no-sandbox"]});
+const p=await b.newPage({viewport:{width:390,height:844}});const errs=[];p.on("pageerror",e=>errs.push(e.message));
+const demo=async d=>{await p.goto(url);await p.evaluate(()=>localStorage.clear());await p.goto(url);await p.waitForTimeout(400);await p.$eval(`[data-ademo="${d}"]`,e=>e.click());await p.waitForTimeout(300);};
+await demo("landlord");
+console.log("Badge Nachrichten:",await p.$eval('#nav a[href="#v-msg"]',a=>a.textContent));
+await p.goto(url+"#v-msg");await p.waitForTimeout(300);
+console.log("Mitarbeiter-Chat:",(await p.textContent("#staffchat")).replace(/\s+/g," ").slice(0,200));
+await p.fill("#f-schat input","Danke, bitte Rechnung an uns.");await p.$eval("#f-schat",f=>f.requestSubmit());await p.waitForTimeout(300);
+await p.goto(url+"#v-tenants");await p.waitForTimeout(200);await p.goto(url+"#v-start");await p.$eval('[data-open="v-tenants|__team"]',e=>e.click()).catch(()=>{});
+// Hausmeister
+await p.evaluate(()=>{});const st=await p.evaluate(()=>localStorage.getItem("hauswerk.demo.v1").length);console.log("gespeichert:",st>0);
+await p.$eval("[data-logout]",e=>e.click()).catch(()=>{});await p.waitForTimeout(300);
+await p.$eval('[data-ademo="janitor"]',e=>e.click());await p.waitForTimeout(300);
+console.log("Tabbar:",await p.$$eval("#tabbar a",as=>as.map(a=>a.textContent.trim()).join("|")));
+console.log("Badge HM:",await p.$eval('#nav a[href="#h-msg"]',a=>a.textContent));
+await p.goto(url+"#h-msg");await p.waitForTimeout(300);
+console.log("HM sieht:",(await p.textContent("main")).replace(/\s+/g," ").slice(0,300));
+await p.click('[data-squick="Erledigt"]');await p.waitForTimeout(200);
+await p.screenshot({path:"/tmp/hmchat.png"});
+console.log("ERR",errs);await b.close();

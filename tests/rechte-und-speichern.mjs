@@ -275,4 +275,26 @@ const fakeDoc = await q("insert into items(id, property_id, kind, data) values (
 ok(!!fakeDoc.error, "Eigentümer kann keine Unterlagen anlegen");
 UID = users.L; await BE.currentUser(); r = await BE.load();
 ok(r.S.damages.some((d) => d.id === "edm1"), "Verwaltung sieht die Meldung des Eigentümers");
+// 13) Chat mit Mitarbeitern: jeder Hausmeister sieht nur sein eigenes Gespräch
+UID = users.L; await BE.currentUser(); r = await BE.load(); S = r.S;
+S.staffMsgs = [...(S.staffMsgs || []), { id: "sm1", staff: users.J, by: users.L, byName: "Verwaltung", text: "Bitte Heizung prüfen", at: Date.now(), unread: true }];
+lastErr = null; await BE.save(S); ok(!lastErr, "Verwaltung schreibt dem Hausmeister");
+const inv2 = await BE.createInvite("janitor", "Zweiter");
+await pool.query("insert into auth.users(id,email) values ('77777777-7777-7777-7777-777777777777','j2@x.de') on conflict do nothing");
+UID = "77777777-7777-7777-7777-777777777777"; await BE.currentUser(); await BE.acceptCode(inv2, "Zweiter");
+r = await BE.load(); ok(r.S.role === "janitor" && r.S.staffMsgs.length === 0, "Zweiter Hausmeister sieht das Gespräch des ersten nicht");
+const fakeSm = await q("insert into items(id, property_id, kind, data) values ('sm-x', $1, 'staff_msg', $2)", [pidRow.id, JSON.stringify({ staff: users.J, by: "77777777-7777-7777-7777-777777777777", text: "x" })]);
+ok(!!fakeSm.error, "Hausmeister kann nicht in ein fremdes Gespräch schreiben");
+UID = users.J; await BE.currentUser(); r = await BE.load(); const J2 = r.S;
+ok(J2.staffMsgs.length === 1 && J2.staffMsgs[0].text === "Bitte Heizung prüfen", "Hausmeister sieht sein Gespräch mit der Verwaltung");
+ok(J2.messages.length === 0, "Hausmeister sieht keine Mieter-Nachrichten");
+J2.staffMsgs[0].unread = false; J2.staffMsgs.push({ id: "sm2", staff: users.J, by: users.J, byName: "Becker", text: "Erledigt", at: Date.now(), unread: true });
+lastErr = null; await BE.save(J2); ok(!lastErr, "Hausmeister antwortet und markiert als gelesen");
+const smEdit = await q("update items set data = jsonb_set(data, '{text}', '\"geändert\"') where id = 'sm1'");
+const smNow = await pool.query("select data->>'text' as t from items where id = 'sm1'");
+ok(!!smEdit.error && smNow.rows[0].t === "Bitte Heizung prüfen", "Hausmeister kann Nachrichten der Verwaltung nicht ändern");
+const forged = await q("insert into items(id, property_id, kind, data) values ('sm-f', $1, 'staff_msg', $2)", [pidRow.id, JSON.stringify({ staff: users.J, by: users.L, text: "gefälscht" })]);
+ok(!!forged.error, "Hausmeister kann keine Nachricht im Namen der Verwaltung schreiben");
+UID = users.L; await BE.currentUser(); r = await BE.load();
+ok(r.S.staffMsgs.length === 2 && r.S.staffMsgs.some((m) => m.id === "sm2" && m.unread), "Verwaltung sieht die Antwort");
 await pool.end();
