@@ -54,6 +54,11 @@ function demo(){const d=demo0();const x=extraUnits();d.units.push(...x.units);d.
     {id:uid(),unit:"ogl",date:`${y-3}-05-10`,kind:"Reparatur",title:"Fenster Küche neu abgedichtet",text:"Dichtungen erneuert, Beschläge eingestellt.",by:"Fensterbau"},
     {id:uid(),unit:"ogl",date:`${y}-08-31`,kind:"Übergabe",title:"Auszug Familie Roth",text:"Wohnung übergeben. Kleine Bohrlöcher Wohnzimmer, Kaution einbehalten bis Nebenkostenabrechnung.",by:"Vermieter"},
     {id:uid(),unit:"ogl",date:`${y}-09-20`,kind:"Renovierung",title:"Wohnung komplett gestrichen",text:"Alle Räume weiß, Türzargen lackiert.",by:"Malerbetrieb"}];
+  // Beispiel-Kontoauszug ab September: alle zahlen, Familie Schmidt zahlt November nur teilweise und Dezember nicht
+  const tx=[];const nowM=new Date().getMonth()+1;for(let m=Math.min(9,nowM);m<=nowM;m++){const ms=`${y}-${String(m).padStart(2,"0")}`;
+    d.units.forEach(u=>{const t=d.tenants.find(z=>z.id===u.tenant&&z.active);if(!t||!u.lease)return;let amt=(Number(u.lease.cold)||0)+(Number(u.lease.nk)||0);const dd=ms+"-02";if(dd>today())return;
+      if(t.id==="t1"&&m===nowM)return;if(t.id==="t1"&&m===nowM-1)amt=500;tx.push({id:uid(),key:"demo|"+t.id+"|"+ms,d:dd,amt,name:t.name,iban:"",text:"Miete "+ms,hnr:u.hnr||"",type:"rent",tenant:t.id,tax:"inc_rent",src:"bank"});});}
+  d.fin={tx,rules:{},cfg:{skr:"03",berater:"",mandant:"",afa:{}}};
   return d;}
 function demo0(){
   const y=new Date().getFullYear();
@@ -309,7 +314,7 @@ const V={};
 V["v-start"]=()=>{
   const occ=occupied().length;const open=S.damages.filter(d=>d.status!=="erledigt");const unread=S.messages.filter(m=>m.unread&&m.from==="tenant").length;
   const wd=wasteDates(2)[0];const cws=houses().map(h=>({h,w:cleaningWeeks(1,h)[0]})).filter(x=>x.w);
-  return `<div><div class="eyebrow">${esc(S.house.name)}, ${esc(S.house.city)}</div><h2>Übersicht</h2></div>${startBox()}
+  return `<div><div class="eyebrow">${esc(S.house.name)}, ${esc(S.house.city)}</div><h2>Übersicht</h2></div>${startBox()}${rentHints()}
   <div class="kpis">
     <a class="kpi kbtn" href="#v-units"><span class="l">Wohnungen</span><span class="v">${occ}/${S.units.length}</span><span class="s">vermietet</span></a>
     <button type="button" class="kpi kbtn" data-sheet="ll-dmg"><span class="l">Offene Schäden</span><span class="v ${open.length?"warn":"ok"}">${open.length}</span><span class="s">${open.filter(d=>d.urgency==="dringend").length} dringend <span class="go">›</span></span></button>
@@ -358,6 +363,8 @@ function unitDetail(u){
   if(tab==="vertrag"){const l=u.lease;
     body=l&&t?`<div class="pairs"><span>Kaltmiete</span><b>${eur(l.cold)}</b><span>Nebenkosten-Vorauszahlung</span><b>${eur(l.nk)}</b><span>Warmmiete</span><b>${eur(l.cold+l.nk)}</b><span>Kaution</span><b>${eur(l.deposit)}</b><span>Mietbeginn</span><b>${fmtD(l.start)}</b><span>Kündigungsfrist</span><b>${esc(l.notice)}</b><span>Art</span><b>${esc(l.type)}</b></div>
       ${l.next?`<div class="callout"><b>Erinnerung ${fmtD(l.next)}:</b> ${esc(l.nextText)}</div>`:""}
+      ${(l.history||[]).length?`<p class="small muted" style="margin:0">Mietänderungen: ${l.history.map(h=>`${fmtD(h.from)} ${eur(h.old)} → ${eur(h.cold)}`).join(" · ")}</p>`:""}
+      ${rentRaiseBox(u)}
       <div class="row"><button type="button" data-file="${esc((u.docs.find(d=>/Mietvertrag/.test(d.t)&&d.file)||{}).file||"")}">Mietvertrag ansehen</button><span class="small muted">Der Mieter sieht den Vertrag nur zum Lesen.</span></div>`
     :'<p class="muted" style="margin:0">Kein laufender Mietvertrag.</p>';
     const past=(u.tenancies||[]).map((tc,i)=>({tc,i})).filter(x=>x.tc.to&&x.tc.to<=today());
@@ -966,6 +973,7 @@ V["t-start"]=()=>{
     <section class="tile"><span class="ti">${icon("flat")}</span><b>Deine Miete</b><span>${u.lease?eur(u.lease.cold)+" kalt + "+eur(u.lease.nk)+" Nebenkosten":""}</span><a class="btn" href="#t-flat">Mietvertrag</a></section>
     <section class="tile"><span class="ti">${icon("damage")}</span><b>${myD.length?myD.length+" Meldung"+(myD.length>1?"en":"")+" offen":"Alles in Ordnung?"}</b><span>${myD[0]?esc(myD[0].title)+": "+esc(myD[0].status):"Melde Schäden mit Foto."}</span><a class="btn" href="#t-dmg">${myD.length?"Meine Meldungen":"Schaden melden"}</a></section>
   </div>
+  ${tenantRaiseBox(u)}
   <section class="box"><div class="row spread"><h3>Aushänge im Haus</h3>${unread?`<a class="btn" href="#t-msg">${unread} neue Nachricht${unread>1?"en":""}</a>`:""}</div><div class="list">${S.notices.filter(n=>!n.hnr||n.hnr===u.hnr).map(n=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(n.title)}</div><div class="d">${esc(n.body)}</div></div>${n.date?`<div class="row"><span class="pill p-warn">${esc(fmtD(n.date).slice(0,6))}</span><button type="button" class="ghost mini" data-icsn="${n.id}" aria-label="In Kalender">+ Kalender</button></div>`:""}</div>`).join("")||'<p class="muted small">Keine Aushänge.</p>'}</div></section>`;
 };
 function tenantReports(u){
@@ -1066,6 +1074,7 @@ function render(){
   if(!S.session||S.session.onboarding){authEl.hidden=false;appEl.hidden=true;$("#tabbar").hidden=true;if(S.session?.onboarding){authEl.innerHTML=onboardHtml();wireOnboard();}else{authEl.innerHTML=authHtml();wireAuth();}return;}
   document.querySelector(".banner").hidden=!S.demo;$("#reset-side").hidden=!S.demo;
   authEl.hidden=true;appEl.hidden=false;$("#tabbar").hidden=false;
+  if(S.role==="landlord"&&S.session.role==="landlord"&&applyRaises())setTimeout(save,0);
   $("#acct-side").innerHTML=accountHtml();$("#acct-m").textContent=initials(S.session.name);
   if(S.session.role==="tenant"&&!(tenantById(S.session.tenantId)?.active)){S.session=null;save();render();toast("Dein Zugang wurde beendet.");return;}
   if(S.role==="tenant"&&!(me()&&me().active)){const t=S.tenants.find(x=>x.active);if(t)S.tenantView=t.id;else S.role="landlord";}
@@ -1083,7 +1092,7 @@ function fd(f){return Object.fromEntries(new FormData(f).entries())}
 function on(sel,ev,fn){document.querySelectorAll(sel).forEach(el=>el.addEventListener(ev,e=>fn(e,el)));}
 function setRole(v){ if(v==="landlord"||v==="owner"||v==="janitor"){S.role=v;} else {S.role="tenant";S.tenantView=v;} state.unit=null;state.mscan=null;save(); location.hash=""; render(); scrollTo(0,0); }
 function wire(){
-  wirePP();wireExtra();wireNK();wireFin();wireImp();wireSolar();wirePflicht();wireOp();wireMieter();wireTeam();wireStart();wireWeg();wireWeg2();wirePlus();
+  wirePP();wireExtra();wireNK();wireFin();wireImp();wireSolar();wirePflicht();wireOp();wireMieter();wireTeam();wireStart();wireWeg();wireWeg2();wirePlus();wireRent();
   on("[data-unit]","click",(e,b)=>{state.unit=b.dataset.unit;state.unitTab="akte";state.lf="";render();});
   on("#back","click",()=>{state.unit=null;render();});
   on("[data-utab]","click",(e,b)=>{state.unitTab=b.dataset.utab;render();});
@@ -1599,10 +1608,11 @@ function importStatement(text){const F=finState();const rows=parseStatement(text
   F.tx.sort((a,b)=>b.d.localeCompare(a.d));return {n,auto,total:rows.length};}
 async function readTextFile(file){const buf=await file.arrayBuffer();try{return new TextDecoder("utf-8",{fatal:true}).decode(buf);}catch{return new TextDecoder("windows-1252").decode(buf);}}
 // Mietkonto: Soll (Kaltmiete und Vorauszahlung je Monat der Mietzeit) gegen gebuchte Zahlungen
-function rentAccount(y){const F=finState();const nowM=y<String(new Date().getFullYear())?12:new Date().getMonth()+1;const out=[];
+function rentAccount(y){const F=finState();const acc=F.tx.length?F.tx.reduce((a,x)=>x.d<a?x.d:a,"9999").slice(0,7):null; // Mietkonto beginnt mit dem ersten eingelesenen Umsatz
+const nowM=y<String(new Date().getFullYear())?12:new Date().getMonth()+1;const out=[];
   S.units.filter(u=>!u.pseudo).forEach(u=>(u.tenancies||[]).forEach(tc=>{const t=tc.tenant?tenantById(tc.tenant):null;if(!t)return;const from=tc.from||"0000",to=tc.to||"9999";
     const L=(t.active&&u.tenant===t.id)?u.lease:tc.lease;const per=(Number(L?.cold)||0)+(Number(L?.nk)||0);let soll=0;const months=[];
-    for(let m=1;m<=12;m++){const ms=`${y}-${String(m).padStart(2,"0")}-01`,me=`${y}-${String(m).padStart(2,"0")}-28`;const due=m<=nowM&&from<=me&&to>=ms;const s=due?per:0;soll+=s;
+    for(let m=1;m<=12;m++){const ms=`${y}-${String(m).padStart(2,"0")}-01`,me=`${y}-${String(m).padStart(2,"0")}-28`;const due=!!acc&&ms.slice(0,7)>=acc&&m<=nowM&&from<=me&&to>=ms;const s=due?rentAt(L,ms)+(Number(L?.nk)||0):0;soll+=s;
       const ist=F.tx.filter(x=>x.type==="rent"&&x.tenant===t.id&&x.d.slice(0,7)===ms.slice(0,7)).reduce((a,b)=>a+b.amt,0);months.push({s,ist,due});}
     if(!months.some(x=>x.due||x.ist))return;const ist=months.reduce((a,b)=>a+b.ist,0);out.push({t,u,per,months,soll,ist,saldo:ist-soll});}));return out;}
 // Steuerwerte eines Jahres: nur Zeilen mit Betrag
@@ -1655,8 +1665,9 @@ V["v-fin"]=()=>{const F=finState();const y=finYear();const years=[0,1,2,3].map(i
     ${list.slice(0,300).map(x=>`<tr><td>${fmtD(x.d)}</td><td><b>${esc(x.name||"–")}</b><br><span class="small muted">${esc((x.text||"").slice(0,90))}</span>${x.file?` <button type="button" class="mini" data-file="${esc(x.file)}">Beleg</button>`:""}</td><td class="num"><span class="${x.amt<0?"err":""}">${eur(x.amt)}</span></td><td>${typeSel(x)}</td><td>${taxSel(x)}</td><td class="c-ck"><button type="button" class="ghost mini" data-fxdel="${x.id}" aria-label="Buchung löschen">✕</button></td></tr>`).join("")||`<tr><td colspan="6" class="muted">${f==="open"?"Alles zugeordnet.":"Keine Buchungen."}</td></tr>`}</tbody></table></div></section>
   <section class="box"><div class="fstep"><span class="fnum">3</span><span class="flabel">Mietkonto ${esc(y)}</span></div>
     <div class="tbl"><table><thead><tr><th>Mieter</th><th class="num">Soll bis heute</th><th class="num">Bezahlt</th><th class="num">Stand</th><th></th></tr></thead><tbody>
-    ${RA.map(r=>`<tr><td><b>${esc(r.t.name)}</b><br><span class="small muted">${esc(short(r.u))} · ${eur(r.per)} im Monat</span></td><td class="num">${eur(r.soll)}</td><td class="num">${eur(r.ist)}</td><td class="num"><span class="pill ${r.saldo<-0.5?"p-warn":"p-ok"}">${r.saldo<-0.5?"fehlt "+eur(-r.saldo):r.saldo>0.5?"Guthaben "+eur(r.saldo):"ausgeglichen"}</span></td><td>${r.saldo<-0.5&&r.t.active?`<button type="button" class="mini" data-fremind="${esc(r.t.id)}">Freundlich erinnern</button>`:""}</td></tr>`).join("")||'<tr><td colspan="5" class="muted">Keine Mietverhältnisse in diesem Jahr.</td></tr>'}</tbody></table></div>
-    <p class="small muted" style="margin:0">Soll ist Kaltmiete plus Vorauszahlung für jeden Monat der Mietzeit bis heute.</p></section>
+    ${RA.map(r=>`<tr><td><b>${esc(r.t.name)}</b><br><span class="small muted">${esc(short(r.u))} · ${eur(r.per)} im Monat</span></td><td class="num">${eur(r.soll)}</td><td class="num">${eur(r.ist)}</td><td class="num"><span class="pill ${r.saldo<-0.5?"p-warn":"p-ok"}">${r.saldo<-0.5?"fehlt "+eur(-r.saldo):r.saldo>0.5?"Guthaben "+eur(r.saldo):"ausgeglichen"}</span></td><td>${r.saldo<-0.5&&r.t.active?`<button type="button" class="mini" data-dun="${esc(r.t.id)}">${(()=>{const A=arrears(r.t);return A.open.length?DUN_STAGE[dunNext(r.t,A)]:"Prüfen";})()}</button>`:""}</td></tr>`).join("")||'<tr><td colspan="5" class="muted">${finState().tx.length?"Keine Mietverhältnisse in diesem Jahr.":"Lies zuerst einen Kontoauszug ein. Ab dem ersten Umsatz führt Hauswerk das Mietkonto."}</td></tr>'}</tbody></table></div>
+    ${state.dun&&tenantById(state.dun)?dunBox(tenantById(state.dun)):""}
+    <p class="small muted" style="margin:0">Soll ist Kaltmiete plus Vorauszahlung für jeden Monat ab dem ersten eingelesenen Umsatz.</p></section>
   <section class="box"><div class="fstep"><span class="fnum">4</span><span class="flabel">Steuer ${esc(y)} (Anlage V)</span></div>
     <div class="fields"><label style="flex:0 1 260px">Gebäude-AfA ${esc(y)} in € (Zeile 33)<input data-fafa inputmode="decimal" value="${esc(String(F.cfg.afa[y]||"").replace(".",","))}" placeholder="z. B. 2% vom Gebäudewert"></label></div>
     <div class="tbl"><table><thead><tr><th>Zeile</th><th>Was</th><th class="num">Euro</th></tr></thead><tbody>${T.rows.map(r=>`<tr><td><b>${r.z}</b></td><td>${esc(r.l)}</td><td class="num">${eur(r.v)}</td></tr>`).join("")||'<tr><td colspan="3" class="muted">Noch nichts gekennzeichnet.</td></tr>'}
@@ -2295,6 +2306,137 @@ function wirePlus(){
   on("[data-invdel]","click",(e,b)=>change(()=>{const h=S.home;h.invoices=(h.invoices||[]).filter(i=>i.id!==b.dataset.invdel);}));
   on("#f-inv","submit",(e,f)=>{e.preventDefault();const d=fd(f);const labour=deNum(d.labour),total=deNum(d.total)||labour;if(labour>total){toast("Die Arbeitskosten können nicht höher sein als die Rechnung.");return;}
     change(()=>{const h=S.home;(h.invoices=h.invoices||[]).push({id:BE.uuid(),date:d.date,company:d.company.trim(),what:d.what.trim(),kind:d.kind,labour,total,transfer:!!d.transfer});});state.taxY=d.date.slice(0,4);toast("Rechnung gespeichert.");});
+}
+
+/* ---------- Mieterhöhung (§§ 557b, 558 BGB) und Mahnungen ---------- */
+const BASISZINS={from:"2026-07-01",rate:1.52}; // Bundesbank, gilt bis 31.12.2026; zum 1.1. und 1.7. prüfen
+const INDEX_REFORM_NOTE="Geplant, aber noch nicht beschlossen (Stand Dezember 2026): In Gebieten mit angespanntem Wohnungsmarkt soll eine Indexsteigerung über 3 % im Jahr nur zur Hälfte zählen.";
+const monthPlus=(d,n)=>{const x=D(d.slice(0,7)+"-01");x.setMonth(x.getMonth()+n);return iso(x);};
+const monthEnd=(d,n)=>addDays(monthPlus(d,n+1),-1);
+const addMonthsD=(d,n)=>{const x=D(d);const day=x.getDate();x.setDate(1);x.setMonth(x.getMonth()+n);const last=new Date(x.getFullYear(),x.getMonth()+1,0).getDate();x.setDate(Math.min(day,last));return iso(x);};
+const r2=v=>Math.round(v*100)/100;
+function rentAt(L,date){const ch=(L?.history||[]).filter(h=>h.from>date).sort((a,b)=>a.from.localeCompare(b.from));return ch.length?Number(ch[0].old)||0:Number(L?.cold)||0;}
+function lastChange(L){const h=(L?.history||[]).map(x=>x.from).sort();return h.length?h[h.length-1]:(L?.start||"");}
+function applyRaises(){let ch=false;S.units.forEach(u=>{const L=u.lease,R=L&&L.raise;if(R&&R.status==="zugestimmt"&&R.from<=today()){(L.history=L.history||[]).push({from:R.from,old:Number(L.cold)||0,cold:R.cold,kind:R.kind});L.cold=R.cold;if(R.kind==="idx")L.idx={base:R.vpiNew,month:R.vpiMonth};L.raise=null;ch=true;}});return ch;}
+function raiseCalc(u,o){const L=u.lease;const send=o.send||today();const size=Number(u.size)||0;const cur=Number(L.cold)||0;const lc=lastChange(L);const why=[];
+  if(o.kind==="idx"){const from=monthPlus(send,2);const earliest=addMonthsD(lc,12);const pct=o.vpiOld>0&&o.vpiNew>0?o.vpiNew/o.vpiOld-1:0;const cold=r2(cur*(1+pct));
+    if(from<earliest)why.push(`Die Miete muss bei Wirksamwerden mindestens ein Jahr unverändert sein (seit ${fmtD(lc)}). Frühestens wirksam ab ${fmtD(earliest)}.`);
+    if(pct<=0)why.push("Der Index ist nicht gestiegen.");
+    return {kind:"idx",send,from,cold,cur,diff:r2(cold-cur),pct,lc,ok:!why.length,why,vpiOld:o.vpiOld,vpiNew:o.vpiNew,vpiOldM:o.vpiOldM||"",vpiMonth:o.vpiMonth||"",deadline:""};}
+  const earliestSend=addMonthsD(lc,12);let from=monthPlus(send,3);const min15=addMonthsD(lc,15);if(min15>from)from=min15;
+  const base3=rentAt(L,addMonthsD(from,-36));const capPct=o.tight?15:20;const cap=r2(base3*(1+capPct/100));const vglTotal=r2((Number(o.vgl)||0)*size);
+  const cold=r2(Math.min(cap,vglTotal||0));
+  if(/index|staffel/i.test(L.type||""))why.push(`Bei ${L.type} ist eine Erhöhung auf die Vergleichsmiete ausgeschlossen.`);
+  if(send<earliestSend)why.push(`Das Erhöhungsverlangen darf frühestens ein Jahr nach der letzten Änderung (${fmtD(lc)}) zugehen, also ab ${fmtD(earliestSend)}.`);
+  if(!size)why.push("Die Wohnfläche fehlt. Trag sie unter Bearbeiten ein.");
+  if(!(o.vgl>0))why.push("Trag die ortsübliche Vergleichsmiete pro m² ein.");
+  else if(cold<=cur+0.5)why.push(vglTotal<=cur?"Die Miete liegt schon auf oder über der Vergleichsmiete.":"Die Kappungsgrenze ist ausgeschöpft.");
+  return {kind:"ms",send,from,cold,cur,diff:r2(cold-cur),pct:cur?cold/cur-1:0,lc,base3,cap,capPct,vglTotal,vgl:Number(o.vgl)||0,size,basis:o.basis||"Mietspiegel",src:o.src||"",deadline:monthEnd(send,2),limitBy:cap<vglTotal?"cap":"vgl",ok:!why.length,why};}
+const LETTER_CSS=`<style>body{font:14px/1.55 -apple-system,Segoe UI,sans-serif;max-width:760px;margin:30px auto;padding:0 20px;color:#111}table{width:100%;border-collapse:collapse;margin:8px 0}td{padding:5px 8px;border-bottom:1px solid #ddd}td.n{text-align:right}h1{font-size:19px;margin:22px 0 10px}.m{font-size:12px;color:#555}.sig{margin-top:44px}</style>`;
+function letterHead(u,t,title){return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>${esc(title)}</title>${LETTER_CSS}</head><body><p>${esc(S.house.name||"")}<br>${esc(street())}, ${esc(S.house.city||"")}</p><p>${esc(t.name)}<br>${esc(street())} ${esc(u.hnr||"")}, ${esc(short(u))}</p><p style="text-align:right">${fmtD(today())}</p>`;}
+function raiseLetter(u,c){const t=tenantOf(u)||{name:""};const tail=`<p class="sig">Mit freundlichen Grüßen<br><br>______________________<br>${esc(S.house.name||"")}</p><p class="m">Erstellt mit Hauswerk.</p></body></html>`;
+  if(c.kind==="idx")return letterHead(u,t,"Anpassung der Indexmiete")+`<h1>Anpassung der Miete nach der Indexvereinbarung (§ 557b BGB)</h1><p>Sehr geehrte Damen und Herren, sehr geehrte/r ${esc(t.name)},</p>
+  <p>nach der Indexvereinbarung in Ihrem Mietvertrag richtet sich die Miete nach dem Verbraucherpreisindex für Deutschland (VPI, 2020 = 100), den das Statistische Bundesamt veröffentlicht.</p>
+  <table><tr><td>Index bei der letzten Festlegung der Miete${c.vpiOldM?" ("+esc(c.vpiOldM)+")":""}</td><td class="n">${num(c.vpiOld,1)}</td></tr><tr><td>Aktueller Index${c.vpiMonth?" ("+esc(c.vpiMonth)+")":""}</td><td class="n">${num(c.vpiNew,1)}</td></tr><tr><td>Veränderung</td><td class="n">${num(c.pct*100,2)} %</td></tr>
+  <tr><td>Bisherige Nettokaltmiete</td><td class="n">${eur(c.cur)}</td></tr><tr><td>Erhöhung</td><td class="n">${eur(c.diff)}</td></tr><tr><td><b>Neue Nettokaltmiete ab ${fmtD(c.from)}</b></td><td class="n"><b>${eur(c.cold)}</b></td></tr></table>
+  <p>Die neue Miete ist ab dem ${fmtD(c.from)} zu zahlen (Beginn des übernächsten Monats nach Zugang dieser Erklärung). Die Vorauszahlung auf die Betriebskosten bleibt unverändert. Bitte passen Sie Ihren Dauerauftrag an.</p>`+tail;
+  return letterHead(u,t,"Mieterhöhungsverlangen")+`<h1>Mieterhöhungsverlangen bis zur ortsüblichen Vergleichsmiete (§ 558 BGB)</h1><p>Sehr geehrte Damen und Herren, sehr geehrte/r ${esc(t.name)},</p>
+  <p>wir bitten Sie, einer Erhöhung der Nettokaltmiete für die Wohnung ${esc(short(u))} (${num(c.size,1)} m²) zuzustimmen.</p>
+  <table><tr><td>Bisherige Nettokaltmiete</td><td class="n">${eur(c.cur)} (${num(c.cur/c.size,2)} €/m²)</td></tr><tr><td>Ortsübliche Vergleichsmiete</td><td class="n">${num(c.vgl,2)} €/m² = ${eur(c.vglTotal)}</td></tr>
+  <tr><td>Kappungsgrenze: Miete vor drei Jahren ${eur(c.base3)} + ${c.capPct} %</td><td class="n">${eur(c.cap)}</td></tr><tr><td><b>Neue Nettokaltmiete ab ${fmtD(c.from)}</b></td><td class="n"><b>${eur(c.cold)}</b></td></tr><tr><td>Erhöhung</td><td class="n">${eur(c.diff)} im Monat</td></tr></table>
+  <p><b>Begründung:</b> ${esc(c.basis)}${c.src?": "+esc(c.src):""}. ${c.limitBy==="cap"?`Die Erhöhung ist auf die Kappungsgrenze von ${c.capPct} % in drei Jahren begrenzt.`:"Die neue Miete übersteigt die ortsübliche Vergleichsmiete nicht."}</p>
+  <p>Bitte stimmen Sie der Erhöhung bis zum <b>${fmtD(c.deadline)}</b> zu (Ablauf des zweiten Kalendermonats nach Zugang). Die neue Miete ist dann ab dem ${fmtD(c.from)} zu zahlen. Die Betriebskostenvorauszahlung bleibt unverändert.</p>
+  <p class="m">Sie können bis zum Ablauf der Zustimmungsfrist zum Ende des übernächsten Monats kündigen (§ 561 BGB). Wird nicht zugestimmt, kann der Vermieter innerhalb von drei weiteren Monaten auf Zustimmung klagen (§ 558b BGB).</p>
+  <p>Zustimmung<br><br>Ich/wir stimme(n) der Erhöhung der Nettokaltmiete auf ${eur(c.cold)} ab ${fmtD(c.from)} zu.<br><br>______________________ Datum, Unterschrift</p>`+tail;}
+function raiseForm(u){const L=u.lease;const F=finState();const idx=/index/i.test(L.type||"");const o=state.rr&&state.rr.u===u.id?state.rr.o:{};
+  return idx?`<form class="add" id="f-raise" data-unit="${u.id}" style="border:0;padding:8px 0 0"><input type="hidden" name="kind" value="idx">
+    <label style="flex:1 1 150px">Index bei letzter Festlegung<input name="vpiOld" inputmode="decimal" required value="${esc(o.vpiOld??L.idx?.base??"")}" placeholder="z. B. 119,3"></label><label style="flex:1 1 130px">Monat dazu<input name="vpiOldM" value="${esc(o.vpiOldM??L.idx?.month??"")}" placeholder="z. B. Okt. 2025"></label>
+    <label style="flex:1 1 150px">Aktueller Index<input name="vpiNew" inputmode="decimal" required value="${esc(o.vpiNew??"")}" placeholder="vom Statistischen Bundesamt"></label><label style="flex:1 1 130px">Monat dazu<input name="vpiMonth" value="${esc(o.vpiMonth??"")}" placeholder="z. B. Okt. 2026"></label>
+    <label style="flex:0 1 160px">Brief geht zu am<input type="date" name="send" value="${esc(o.send||today())}"></label><button class="primary" type="submit">Prüfen</button></form>
+    <p class="small muted" style="margin:0">Den Verbraucherpreisindex (2020 = 100) findest du bei <a href="https://www.destatis.de/DE/Themen/Wirtschaft/Preise/Verbraucherpreisindex/_inhalt.html" target="_blank" rel="noopener">destatis.de</a>. ${INDEX_REFORM_NOTE}</p>`
+  :`<form class="add" id="f-raise" data-unit="${u.id}" style="border:0;padding:8px 0 0"><input type="hidden" name="kind" value="ms">
+    <label style="flex:1 1 170px">Vergleichsmiete €/m²<input name="vgl" inputmode="decimal" required value="${esc(o.vgl??F.cfg.vgl??"")}" placeholder="aus dem Mietspiegel"></label>
+    <label style="flex:1 1 190px">Begründung<select name="basis">${["Mietspiegel","Qualifizierter Mietspiegel","Mietdatenbank","Sachverständigengutachten","Drei Vergleichswohnungen"].map(b=>`<option ${o.basis===b?"selected":""}>${b}</option>`).join("")}</select></label>
+    <label style="flex:2 1 240px">Quelle<input name="src" value="${esc(o.src??F.cfg.vglSrc??"")}" placeholder="z. B. Mietspiegel Gotha 2025, Feld C3"></label>
+    <label style="flex:0 1 160px">Brief geht zu am<input type="date" name="send" value="${esc(o.send||today())}"></label>
+    <label class="chk" style="flex:1 1 100%"><input type="checkbox" name="tight" ${(o.tight??F.cfg.tight)?"checked":""}> Gemeinde mit gesenkter Kappungsgrenze (15 % statt 20 %)</label><button class="primary" type="submit">Prüfen</button></form>`;}
+function raiseResult(u){const r=state.rr;if(!r||r.u!==u.id)return "";const c=raiseCalc(u,r.o);
+  return `<div class="callout ${c.ok?"":"warnc"}">${c.ok?`<b>Möglich: ${eur(c.cold)} statt ${eur(c.cur)}</b> (+${eur(c.diff)} im Monat, +${num(c.pct*100,1)} %) ab ${fmtD(c.from)}.${c.kind==="ms"?` Grenze: ${c.limitBy==="cap"?`Kappung ${c.capPct} % (${eur(c.cap)})`:`Vergleichsmiete (${eur(c.vglTotal)})`}. Zustimmung bis ${fmtD(c.deadline)}.`:""}`:`<b>So nicht möglich:</b> ${c.why.map(esc).join(" ")}`}</div>
+  ${c.ok?`<div class="row"><button type="button" data-raiseview="${u.id}">Brief ansehen</button><button type="button" class="primary" data-raisesend="${u.id}">An Mieter senden</button></div><p class="small muted" style="margin:0">Der Brief landet in der Wohnungsakte des Mieters. Schick ihn zusätzlich per Post oder E-Mail, damit du den Zugang nachweisen kannst.</p>`:""}`;}
+function rentRaiseBox(u){const L=u.lease;const R=L.raise;const t=tenantOf(u);
+  if(R){const agreed=S.messages.some(m=>m.unit===u.id&&m.from==="tenant"&&m.at>=(R.sentAt||0)&&/^Ich stimme der Mieterhöhung/.test(m.text||""));
+    const head=R.kind==="idx"?`Indexanpassung auf ${eur(R.cold)} ab ${fmtD(R.from)}`:`Mieterhöhung auf ${eur(R.cold)} ab ${fmtD(R.from)}`;
+    if(R.status==="zugestimmt")return `<div class="callout"><b>${head}</b> ${R.kind==="idx"?"ist erklärt":"ist zugestimmt"}. Hauswerk stellt die Miete am ${fmtD(R.from)} um.</div>`;
+    const late=R.deadline&&R.deadline<today();
+    return `<section class="box"><h3>${head}</h3><p class="small muted" style="margin:0">Gesendet am ${fmtD(R.sent)}${R.deadline?` · Zustimmung bis ${fmtD(R.deadline)}`:""}</p>
+      ${agreed?`<div class="callout"><b>${esc(t?.name||"Der Mieter")} hat in der App zugestimmt.</b></div>`:late?`<div class="callout warnc">Die Frist ist abgelaufen. Ohne Zustimmung kannst du bis ${fmtD(addMonthsD(R.deadline,3))} auf Zustimmung klagen. Lass das vorher beraten.</div>`:""}
+      <div class="row"><button type="button" class="primary" data-raiseok="${u.id}">Zustimmung liegt vor</button><button type="button" data-raiseno="${u.id}">Zurückziehen</button></div></section>`;}
+  if(/staffel/i.test(L.type||""))return `<p class="small muted" style="margin:0">Staffelmiete: Die Erhöhungen stehen im Vertrag, eine Mieterhöhung ist daneben nicht möglich.</p>`;
+  return `<details ${state.rr&&state.rr.u===u.id?"open":""}><summary><b>${/index/i.test(L.type||"")?"Indexmiete anpassen":"Miete erhöhen"}</b> <span class="small muted">· zuletzt geändert ${fmtD(lastChange(L))}</span></summary>${raiseForm(u)}${raiseResult(u)}</details>`;}
+function tenantRaiseBox(u){const R=u.lease?.raise;if(!R||R.status!=="offen")return "";const sent=S.messages.some(m=>m.unit===u.id&&m.from==="tenant"&&m.at>=(R.sentAt||0)&&/^Ich stimme der Mieterhöhung/.test(m.text||""));
+  return `<section class="box"><h3>${R.kind==="idx"?"Anpassung deiner Miete":"Bitte um Zustimmung: neue Miete"}</h3><p style="margin:0">Neue Kaltmiete <b>${eur(R.cold)}</b> ab ${fmtD(R.from)}${R.deadline?`. Antwort bis ${fmtD(R.deadline)}`:""}. Den Brief mit Begründung findest du unter „Meine Wohnung“.</p>
+  ${R.kind==="ms"?(sent?'<span class="pill p-ok">Zustimmung gesendet</span>':`<div class="row"><button type="button" class="primary" data-tagree="${u.id}">Zustimmen</button><a class="btn" href="#t-msg">Frage stellen</a></div><p class="small muted" style="margin:0">Du musst nicht sofort antworten. Lass dich bei Zweifeln vom Mieterverein beraten.</p>`):""}</section>`;}
+function rentHints(){const out=[];S.units.forEach(u=>{const L=u.lease,t=tenantOf(u);if(!L||!t||!t.active)return;const lc=lastChange(L);
+    if(L.raise&&L.raise.status==="offen")out.push({u,txt:`Antwort auf Mieterhöhung bis ${fmtD(L.raise.deadline||L.raise.from)}`,cls:"p-warn"});
+    else if(/index/i.test(L.type||"")&&addMonthsD(lc,12)<=monthPlus(today(),2))out.push({u,txt:"Indexanpassung möglich",cls:"p-ok"});
+    else if(!/index|staffel/i.test(L.type||"")&&lc&&addMonthsD(lc,12)<=today())out.push({u,txt:`Miete seit ${fmtD(lc)} gleich: Erhöhung prüfen`,cls:"p-mute"});});
+  if(!out.length)return "";
+  return `<section class="box"><div class="row spread"><h3>Miete prüfen</h3><span class="small muted">${out.length} Wohnung${out.length>1?"en":""}</span></div><div class="list">${out.slice(0,4).map(x=>`<div class="item clickable" data-rentgo="${x.u.id}" tabindex="0" role="button"><span class="dot ${x.cls}"></span><div><div class="t">${esc(x.u.name)} · ${esc(tenantOf(x.u).name)}</div><div class="d">${esc(x.txt)}</div></div><span class="go">›</span></div>`).join("")}${out.length>4?`<p class="small muted" style="margin:0">und ${out.length-4} weitere</p>`:""}</div></section>`;}
+
+// Mahnungen
+function thirdWorkday(ym){let d=ym+"-01",n=0;for(;;){const wd=D(d).getDay();if(wd>0&&wd<6){n++;if(n===3)return d;}d=addDays(d,1);}}
+function arrears(t){const cy=new Date().getFullYear();const F=finState();const ys=[String(cy)];if(F.tx.some(x=>x.type==="rent"&&x.d.startsWith(String(cy-1))))ys.unshift(String(cy-1));
+  const rows=[];ys.forEach(y=>{const r=rentAccount(y).find(x=>x.t.id===t.id);if(r)r.months.forEach((m,i)=>{const ym=`${y}-${String(i+1).padStart(2,"0")}`;if(m.s>0||m.ist)rows.push({ym,s:m.s,ist:m.ist,due:thirdWorkday(ym)});});});
+  let paid=rows.reduce((a,b)=>a+b.ist,0);const open=[];rows.forEach(r=>{const take=Math.min(paid,r.s);paid-=take;const o=r2(r.s-take);if(o>0.5&&r.due<today())open.push({...r,amt:o});});
+  const rate=(BASISZINS.rate+5)/100;open.forEach(o=>{o.days=Math.max(0,Math.round((D(today())-D(o.due))/864e5));o.zins=r2(o.amt*rate*o.days/365);});
+  const u=unitById(t.unit);const per=(Number(u?.lease?.cold)||0)+(Number(u?.lease?.nk)||0);const total=r2(open.reduce((a,b)=>a+b.amt,0));
+  let kuend=per>0&&total>=2*per;for(let i=1;i<open.length&&!kuend;i++){if(monthPlus(open[i-1].ym+"-01",1).slice(0,7)===open[i].ym&&open[i-1].amt+open[i].amt>per)kuend=true;}
+  return {open,total,zins:r2(open.reduce((a,b)=>a+b.zins,0)),kuend,per};}
+const DUN_STAGE=["","Zahlungserinnerung","Mahnung","Letzte Mahnung"];
+function dunHist(t,A){const F=finState();const first=A.open[0]?.due||today();return ((F.dun||{})[t.id]||[]).filter(x=>x.d>=first);}
+function dunNext(t,A){return Math.min(3,dunHist(t,A).length+1);}
+const ymName=ym=>new Date(ym+"-15T12:00:00").toLocaleDateString("de-DE",{month:"long",year:"numeric"});
+function dunLetter(t,A,stage,until){const u=unitById(t.unit);const H=dunHist(t,A);const prev=H.length?H[H.length-1]:null;
+  return letterHead(u,t,DUN_STAGE[stage])+`<h1>${DUN_STAGE[stage]}</h1><p>Sehr geehrte/r ${esc(t.name)},</p>
+  <p>${stage===1?"bei der Durchsicht Ihres Mietkontos ist uns aufgefallen, dass folgende Beträge noch offen sind. Sicher handelt es sich um ein Versehen.":stage===2?`trotz ${prev?`unseres Schreibens vom ${fmtD(prev.d)}`:"Fälligkeit"} sind folgende Mieten noch nicht bei uns eingegangen. Sie befinden sich mit der Zahlung in Verzug.`:`leider sind die folgenden Mieten trotz ${prev?`unserer Mahnung vom ${fmtD(prev.d)}`:"Mahnung"} weiterhin offen. Dies ist unsere letzte Mahnung.`}</p>
+  <table>${A.open.map(o=>`<tr><td>Miete ${esc(ymName(o.ym))}, fällig ${fmtD(o.due)}</td><td class="n">${eur(o.amt)}</td></tr>`).join("")}<tr><td><b>Offen insgesamt</b></td><td class="n"><b>${eur(A.total)}</b></td></tr></table>
+  <p>Bitte überweisen Sie ${eur(A.total)} bis spätestens <b>${fmtD(until)}</b> auf das bekannte Konto.${stage>1?` Wir behalten uns vor, Verzugszinsen in Höhe von 5 Prozentpunkten über dem Basiszinssatz geltend zu machen (§ 288 BGB); bis heute sind das ${eur(A.zins)}.`:""}</p>
+  ${stage===3?`<p>Geht der Betrag nicht fristgerecht ein, werden wir weitere rechtliche Schritte einleiten.${A.kuend?" Wir weisen darauf hin, dass der Rückstand eine fristlose Kündigung des Mietverhältnisses rechtfertigen kann (§ 543 Abs. 2 Satz 1 Nr. 3 BGB).":""}</p>`:""}
+  <p>Sollte sich Ihre Zahlung mit diesem Schreiben überschnitten haben, betrachten Sie es bitte als gegenstandslos. Wenn Sie gerade in Schwierigkeiten sind, sprechen Sie uns bitte an, damit wir gemeinsam eine Lösung finden.</p>
+  <p class="sig">Mit freundlichen Grüßen<br><br>${esc(S.house.name||"")}</p><p class="m">Erstellt mit Hauswerk.</p></body></html>`;}
+function dunBox(t){const A=arrears(t);if(!A.open.length)return `<div class="callout">Bei ${esc(t.name)} ist keine fällige Miete offen.</div>`;
+  const H=dunHist(t,A);const st=state.dunStage||dunNext(t,A);const until=state.dunUntil||addDays(today(),st===1?10:7);
+  return `<section class="box" id="dunbox"><div class="row spread"><h3>Mahnen: ${esc(t.name)}</h3><button type="button" class="ghost mini" data-dunclose>Schließen</button></div>
+  <div class="list">${A.open.map(o=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">Miete ${esc(ymName(o.ym))}</div><div class="d">fällig ${fmtD(o.due)} · ${o.days} Tage überfällig · Zinsen ${eur(o.zins)}</div></div><b>${eur(o.amt)}</b></div>`).join("")}</div>
+  <p style="margin:0">Offen: <b>${eur(A.total)}</b>, Verzugszinsen bis heute ${eur(A.zins)} (${num(BASISZINS.rate+5,2)} % im Jahr).</p>
+  ${A.kuend?`<div class="callout warnc"><b>Der Rückstand reicht für eine fristlose Kündigung</b> (§ 543 Abs. 2 Satz 1 Nr. 3 BGB). Eine Kündigung schreibt Hauswerk bewusst nicht automatisch: Lass sie von Haus & Grund oder einem Anwalt prüfen. Zahlt der Mieter innerhalb von zwei Monaten nach Zustellung einer Räumungsklage alles nach, wird die fristlose Kündigung unwirksam.</div>`:""}
+  ${H.length?`<p class="small muted" style="margin:0">Bisher: ${H.map(x=>`${DUN_STAGE[x.stage]} am ${fmtD(x.d)}`).join(", ")}</p>`:""}
+  <div class="row"><div class="seg">${[1,2,3].map(s=>`<button type="button" data-dunst="${s}" aria-pressed="${s===st}">${DUN_STAGE[s]}</button>`).join("")}</div><label class="small muted">Zahlen bis <input type="date" id="dununtil" value="${until}" style="width:auto"></label></div>
+  <div class="row"><button type="button" data-dunview="${t.id}">Brief ansehen</button><button type="button" class="primary" data-dunsend="${t.id}">${DUN_STAGE[st]} senden</button></div>
+  <p class="small muted" style="margin:0">Miete ist am dritten Werktag fällig. Ab dann ist der Mieter auch ohne Mahnung in Verzug. Basiszinssatz ${num(BASISZINS.rate,2)} % seit ${fmtD(BASISZINS.from)}.</p></section>`;}
+function wireRent(){
+  on("#f-raise","submit",(e,f)=>{e.preventDefault();const d=fd(f);const u=unitById(f.dataset.unit);const o={kind:d.kind,send:d.send||today(),vgl:deNum(d.vgl),basis:d.basis,src:(d.src||"").trim(),tight:!!d.tight,vpiOld:deNum(d.vpiOld),vpiNew:deNum(d.vpiNew),vpiOldM:d.vpiOldM||"",vpiMonth:d.vpiMonth||""};
+    state.rr={u:u.id,o};if(o.kind==="ms")change(()=>{const F=finState();F.cfg.vgl=o.vgl;F.cfg.vglSrc=o.src;F.cfg.tight=o.tight;});else render();});
+  on("[data-raiseview]","click",(e,b)=>{const u=unitById(b.dataset.raiseview);openHtml(raiseLetter(u,raiseCalc(u,state.rr.o)));});
+  on("[data-raisesend]","click",(e,b)=>{const u=unitById(b.dataset.raisesend);const c=raiseCalc(u,state.rr.o);if(!c.ok)return;const html=raiseLetter(u,c);const data="data:text/html;base64,"+btoa(unescape(encodeURIComponent(html)));
+    change(()=>{u.docs=u.docs||[];u.docs.push({id:BE.uuid(),t:c.kind==="idx"?"Indexanpassung der Miete":"Mieterhöhungsverlangen",d:today(),scope:"tenancy",file:data});
+      u.lease.raise={kind:c.kind,cold:c.cold,from:c.from,deadline:c.deadline,sent:today(),sentAt:Date.now(),status:c.kind==="idx"?"zugestimmt":"offen",vpiNew:c.vpiNew,vpiMonth:c.vpiMonth};
+      S.messages.push({id:BE.uuid(),unit:u.id,from:"landlord",text:c.kind==="idx"?`Ihre Miete wird nach der Indexvereinbarung ab ${fmtD(c.from)} auf ${eur(c.cold)} kalt angepasst. Das Schreiben liegt unter „Meine Wohnung“.`:`Wir bitten Sie um Zustimmung zu einer neuen Kaltmiete von ${eur(c.cold)} ab ${fmtD(c.from)}. Das Schreiben mit Begründung liegt unter „Meine Wohnung“. Antwort bitte bis ${fmtD(c.deadline)}.`,at:Date.now(),unreadT:true});});
+    state.rr=null;toast("An den Mieter gesendet.");});
+  on("[data-raiseok]","click",(e,b)=>{const u=unitById(b.dataset.raiseok);change(()=>{u.lease.raise.status="zugestimmt";applyRaises();});toast("Zustimmung eingetragen.");});
+  on("[data-raiseno]","click",(e,b)=>{const u=unitById(b.dataset.raiseno);change(()=>{u.lease.raise=null;});});
+  on("[data-tagree]","click",(e,b)=>{const u=unitById(b.dataset.tagree);const R=u.lease.raise;change(()=>S.messages.push({id:BE.uuid(),unit:u.id,from:"tenant",text:`Ich stimme der Mieterhöhung auf ${eur(R.cold)} Kaltmiete ab ${fmtD(R.from)} zu.`,at:Date.now(),unread:true}));toast("Zustimmung gesendet.");});
+  on("[data-rentgo]","click",(e,b)=>{state.unit=b.dataset.rentgo;state.unitTab="vertrag";if(location.hash==="#v-units")render();else location.hash="v-units";});
+  on("[data-rentgo]","keydown",(e,b)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();b.click();}});
+  on("[data-dun]","click",(e,b)=>{state.dun=b.dataset.dun;state.dunStage=null;state.dunUntil=null;render();document.getElementById("dunbox")?.scrollIntoView({block:"start"});});
+  on("[data-dunclose]","click",()=>{state.dun=null;render();});
+  on("[data-dunst]","click",(e,b)=>{state.dunStage=Number(b.dataset.dunst);state.dunUntil=null;render();});
+  on("#dununtil","change",(e,i)=>{state.dunUntil=i.value;});
+  on("[data-dunview]","click",(e,b)=>{const t=tenantById(b.dataset.dunview);const A=arrears(t);openHtml(dunLetter(t,A,state.dunStage||dunNext(t,A),state.dunUntil||addDays(today(),7)));});
+  on("[data-dunsend]","click",(e,b)=>{const t=tenantById(b.dataset.dunsend);const u=unitById(t.unit);const A=arrears(t);const st=state.dunStage||dunNext(t,A);const until=state.dunUntil||addDays(today(),st===1?10:7);const html=dunLetter(t,A,st,until);const data="data:text/html;base64,"+btoa(unescape(encodeURIComponent(html)));
+    change(()=>{const F=finState();F.dun=F.dun||{};(F.dun[t.id]=F.dun[t.id]||[]).push({d:today(),stage:st,amt:A.total,until});u.docs=u.docs||[];u.docs.push({id:BE.uuid(),t:`${DUN_STAGE[st]} ${fmtD(today())}`,d:today(),scope:"tenancy",file:data});
+      S.messages.push({id:BE.uuid(),unit:u.id,from:"landlord",text:`${DUN_STAGE[st]}: Auf Ihrem Mietkonto sind ${eur(A.total)} offen. Bitte überweisen Sie den Betrag bis ${fmtD(until)}. Das Schreiben liegt unter „Meine Wohnung“.`,at:Date.now(),unreadT:true});});
+    state.dun=null;state.dunStage=null;toast(`${DUN_STAGE[st]} an ${t.name} gesendet.`);});
 }
 
 S=blank();
