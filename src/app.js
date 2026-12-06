@@ -1893,10 +1893,10 @@ function wgbLetter(u,t,tc){const h=S.house||{};const town=[h.postcode,h.town].fi
 function openHtml(html){let w=null;try{w=window.open("","_blank");}catch(e){w=null;}if(w){w.document.write(brand(html));w.document.close();}else showDoc(brand(html));}
 // Ersatz, wenn keine neuen Fenster erlaubt sind (z. B. in der Vorschau): Dokument im Overlay mit Drucken und Schließen
 function showDoc(html){document.querySelector(".docov")?.remove();const ov=document.createElement("div");ov.className="docov";ov.setAttribute("role","dialog");ov.setAttribute("aria-modal","true");
-  ov.innerHTML=`<div class="docbar"><b>Dokument</b><span style="flex:1"></span><button type="button" data-dprint>Drucken / PDF</button><button type="button" class="primary" data-dclose>Schließen</button></div><iframe title="Dokument"></iframe>`;
-  document.body.append(ov);const fr=ov.querySelector("iframe");fr.srcdoc=html;
+  ov.innerHTML=`<div class="docbar"><b>Dokument</b><span style="flex:1"></span><button type="button" class="primary" data-dclose>Schließen</button></div><iframe title="Dokument"></iframe>`;
+  document.body.append(ov);const fr=ov.querySelector("iframe");const hide=`<style>button[onclick*="print"]{display:none!important}</style>`;fr.srcdoc=/<\/head>/i.test(html)?html.replace(/<\/head>/i,hide+"</head>"):hide+html;
   const close=()=>{ov.remove();document.removeEventListener("keydown",esc_);};const esc_=e=>{if(e.key==="Escape")close();};document.addEventListener("keydown",esc_);
-  ov.querySelector("[data-dclose]").onclick=close;ov.querySelector("[data-dprint]").onclick=()=>{try{fr.contentWindow.focus();fr.contentWindow.print();}catch(e){toast("Drucken ist hier nicht möglich.");}};ov.querySelector("[data-dclose]").focus();}
+  ov.querySelector("[data-dclose]").onclick=close;ov.querySelector("[data-dclose]").focus();}
 function wirePflicht(){
   on("[data-nkco2]","change",(e,i)=>change(()=>{const {P}=nkPeriod();P.co2=P.co2||{};P.co2[i.dataset.nkco2]=parseAmt(i.value)||0;}));
   on("#heatsend","click",()=>{let r;change(()=>{r=sendHeatInfos();});toast(r.n?`Verbrauchsinformation ${ymLabel(r.ym)} an ${r.n} Mietparteien gesendet.`:"Für den letzten Monat fehlen Zählerstände.");});
