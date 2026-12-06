@@ -149,6 +149,12 @@ export function allowsUnits(p) {
   if (p.plan === "paid" && (!p.plan_until || p.plan_until >= new Date().toISOString().slice(0, 10))) return 1 + Math.max(0, p.plan_units || 0);
   return 1;
 }
+// Eigenheim Plus: bezahlt oder in den ersten 30 Tagen
+export function plusActive(p) {
+  if (!p) return false;
+  if (p.created_at && Date.now() - new Date(p.created_at).getTime() < 30 * 864e5) return true;
+  return p.plan === "paid" && (!p.plan_until || p.plan_until >= new Date().toISOString().slice(0, 10));
+}
 export function trialEnds(p) { return p?.created_at ? new Date(new Date(p.created_at).getTime() + 30 * 864e5).toISOString().slice(0, 10) : null; }
 
 // ---------- Betreiber: Kunden, Abos und Module ----------
@@ -205,6 +211,7 @@ function build({ prop, shared, units, tens, items, adm }, place) {
   const S = {
     v: 7,
     modules: shared.modules ?? null,
+    plus: plusActive(prop),
     house: { ...(src.house || {}), name: shared.name, street: shared.street, postcode: shared.postcode, town: shared.city, city: [shared.postcode, shared.city].filter(Boolean).join(" ") },
     units: [], tenants: [],
     houseMeters: src.houseMeters || [],
