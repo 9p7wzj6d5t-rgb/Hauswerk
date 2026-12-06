@@ -1,0 +1,22 @@
+// WEG-Sonderumlage: Verteilung auf den Cent, Senden an Eigentümer, Bezahlt-Haken, Eigentümer-Ansicht
+import { chromium } from "playwright-core";
+const url = process.argv[2] || "http://localhost:4173/";
+const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+const p = await b.newPage({ viewport: { width: 1200, height: 900 } }); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+await p.addInitScript(() => { window.open = () => null; });
+await p.goto(url); await p.evaluate(() => localStorage.clear()); await p.goto(url + "?hwtest"); await p.waitForTimeout(400);
+await p.$eval('[data-ademo="landlord"]', (e) => e.click()); await p.waitForTimeout(300);
+const calc = await p.evaluate(() => { const H = window.__hw; const a = H.sonderShares({ total: 8400, key: "mea" }), c = H.sonderShares({ total: 100, key: "units" });
+  const sum = (l) => Math.round(l.reduce((x, r) => x + r.amt, 0) * 100) / 100; return { a: sum(a), c: sum(c), n: c.length, max: Math.max(...c.map((r) => r.amt)), min: Math.min(...c.map((r) => r.amt)) }; });
+console.log(JSON.stringify(calc)); if (calc.a !== 8400 || calc.c !== 100 || calc.max - calc.min > 0.011) errs.push("Verteilung falsch");
+await p.evaluate(() => (location.hash = "#v-weg")); await p.waitForTimeout(250); await p.click('[data-wtab="hg"]'); await p.waitForTimeout(200);
+await p.fill("#f-wsnew [name=title]", "Dachrinnen Haus 4"); await p.fill("#f-wsnew [name=total]", "8.400"); await p.click("#f-wsnew button[type=submit]"); await p.waitForTimeout(250);
+await p.click("[data-wssend]"); await p.waitForTimeout(250);
+await p.check("[data-wspaid] >> nth=0"); await p.waitForTimeout(250);
+const st = await p.evaluate(() => { const S = window.__hw.S; const s = S.weg.sonder[0]; return { total: s.total, sent: !!s.sent, paid: Object.keys(s.paid).length, docs: S.wegDocs.filter((d) => d.kind === "sonder").length }; });
+console.log(JSON.stringify(st)); if (st.total !== 8400 || !st.sent || st.paid !== 1 || st.docs !== 11) errs.push("Sonderumlage nicht korrekt gespeichert");
+await p.click("[data-wsprint]"); await p.waitForTimeout(250); const letter = await p.frameLocator(".docov iframe").locator("body").innerText(); if (!/Sonderumlage: Dachrinnen Haus 4[\s\S]*Ihr Anteil/.test(letter)) errs.push("Brief falsch"); await p.click("[data-dclose]");
+await p.click('[data-wtab="eig"]'); await p.waitForTimeout(150); await p.click("[data-aseig]"); await p.waitForTimeout(300);
+const ev = await p.$eval("#view", (v) => v.innerText); if (!/Sonderumlage Dachrinnen Haus 4:/.test(ev)) errs.push("Eigentümer sieht Sonderumlage nicht");
+console.log(errs.length ? "SONDER FEHLER " + errs.join(" | ") : "SONDER OK");
+await b.close(); process.exit(errs.length ? 1 : 0);

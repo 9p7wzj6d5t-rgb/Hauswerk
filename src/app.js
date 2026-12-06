@@ -1112,7 +1112,7 @@ function fd(f){return Object.fromEntries(new FormData(f).entries())}
 function on(sel,ev,fn){document.querySelectorAll(sel).forEach(el=>el.addEventListener(ev,e=>fn(e,el)));}
 function setRole(v){ if(v==="landlord"||v==="owner"||v==="janitor"){S.role=v;} else {S.role="tenant";S.tenantView=v;} state.unit=null;state.mscan=null;save(); location.hash=""; render(); scrollTo(0,0); }
 function wire(){
-  wirePP();wireExtra();wireNK();wireFin();wireImp();wireSolar();wirePflicht();wireOp();wireMieter();wireTeam();wireStart();wireWeg();wireWeg2();wirePlus();wireRent();wireStaffChat();wireCert();wireDuty();
+  wirePP();wireExtra();wireNK();wireFin();wireImp();wireSolar();wirePflicht();wireOp();wireMieter();wireTeam();wireStart();wireWeg();wireWeg2();wirePlus();wireRent();wireStaffChat();wireCert();wireDuty();wireSonder();
   on("[data-unit]","click",(e,b)=>{state.unit=b.dataset.unit;state.unitTab="akte";state.lf="";render();});
   on("#back","click",()=>{state.unit=null;render();});
   on("[data-utab]","click",(e,b)=>{state.unitTab=b.dataset.utab;render();});
@@ -1597,7 +1597,7 @@ function taxOfKind(k){if(NK_KINDS.includes(k))return "wk_uml";return {"Reparatur
 function finState(){S.fin=S.fin||{tx:[],rules:{},cfg:{skr:"03",berater:"",mandant:"",afa:{}}};S.fin.cfg=S.fin.cfg||{skr:"03",afa:{}};S.fin.cfg.afa=S.fin.cfg.afa||{};S.fin.rules=S.fin.rules||{};return S.fin;}
 const finYear=()=>state.fy||String(new Date().getFullYear());
 const parseAmt=s=>{s=String(s??"").trim().replace(/\s|€|EUR/g,"");if(!s)return NaN;let neg=/^-|-$/.test(s)||/^\(.*\)$/.test(s);s=s.replace(/[-()+]/g,"");
-  if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,"").replace(",",".");else s=s.replace(/,/g,"");const v=Number(s);return neg?-v:v;};
+  if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,"").replace(",",".");else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,"");else s=s.replace(/,/g,"");const v=Number(s);return neg?-v:v;};
 const parseDate=s=>{s=String(s||"").trim();let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return `${m[1]}-${m[2]}-${m[3]}`;m=s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/);if(m){const y=m[3].length===2?"20"+m[3]:m[3];return `${y}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;}return "";};
 function csvRows(text){const first=text.split(/\r?\n/).find(l=>l.trim())||"";const del=first.includes("\t")?"\t":(first.split(";").length>=first.split(",").length?";":",");
   const rows=[];let row=[],cur="",q=false;for(let i=0;i<text.length;i++){const c=text[i];
@@ -2144,7 +2144,7 @@ V["v-weg"]=()=>{const W=wegState();const tab=state.wtab||"eig";const y=String(st
     <section class="box"><h3>Hausgeld je Eigentümer</h3>${sum?"":'<div class="callout warnc">Bitte zuerst unter „Eigentümer“ die Miteigentumsanteile eintragen. Bis dahin wird je Wohnung gleich verteilt.</div>'}
       <div class="tbl"><table><thead><tr><th>Wohnung</th><th>Eigentümer</th><th class="num">Kosten</th><th class="num">Rücklage</th><th class="num">Hausgeld/Monat</th></tr></thead><tbody>${R.map(r=>`<tr><td><b>${esc(r.u.hnr)} · ${esc(short(r.u))}</b></td><td>${esc(wegOwnerName(r.u))}</td><td class="num">${eur(r.costs)}</td><td class="num">${eur(r.res)}</td><td class="num"><b>${eur(r.month)}</b></td></tr>`).join("")}</tbody></table></div>
       <div class="row"><button type="button" class="primary" id="wpsend" ${P.costs.length?"":"disabled"}>An alle Eigentümer senden</button><button type="button" id="wpletters" ${P.costs.length?"":"disabled"}>Als PDF</button></div></section>`;}
-  if(tab==="hg") body=wegHgTab(y);
+  if(tab==="hg") body=wegHgTab(y)+sonderBox();
   if(tab==="abr"){const C=wegAcctCalc(y);const A=C.A;
     body=`${ysel}<section class="box"><h3>Tatsächliche Kosten ${esc(y)}</h3>${(A.costs||[]).length?`<div class="ftbl"><table class="keep"><thead><tr><th>Position</th><th>Verteilung</th><th class="num">Betrag</th><th class="c-ck"></th></tr></thead><tbody>${A.costs.map((l,i)=>`<tr><td>${esc(l.kind)}</td><td>${esc(WEG_KEYS[l.key])}</td><td class="num">${eur(l.amount)}</td><td class="c-ck"><button type="button" class="ghost mini" data-wadel="${i}" aria-label="Löschen">✕</button></td></tr>`).join("")}</tbody></table></div>`:""}
       <form class="add" id="f-wegacct"><label style="flex:2 1 200px">Position<select name="kind">${WEG_KINDS.map(k=>`<option>${k}</option>`).join("")}</select></label><label style="flex:1 1 170px">Verteilung<select name="key">${Object.entries(WEG_KEYS).map(([k,l])=>`<option value="${k}">${l}</option>`).join("")}</select></label><label style="flex:0 1 140px">Betrag €<input name="amount" inputmode="decimal" required></label><button class="primary" type="submit">Hinzufügen</button></form>
@@ -2245,7 +2245,7 @@ V["e-start"]=()=>{const docs=myWegDocs();const plan=docs.find(d=>d.kind==="plan"
   <div class="kpis"><div class="kpi"><span class="l">Hausgeld</span><span class="v">${plan?eur(plan.info.month):"–"}</span><span class="s">${plan?`pro Monat, Plan ${esc(plan.y)}`:"noch kein Wirtschaftsplan"}</span></div>
     <div class="kpi"><span class="l">Abrechnung</span><span class="v">${abr?eur(Math.abs(abr.info.diff)):"–"}</span><span class="s">${abr?`${abr.info.diff>=0?"Guthaben":"Nachzahlung"} ${esc(abr.y)}`:"noch keine"}</span></div>
     <div class="kpi"><span class="l">Nächste Versammlung</span><span class="v" style="font-size:1.3rem">${inv?fmtD(inv.info.date):"–"}</span><span class="s">${inv?esc(inv.info.place||""):"keine geplant"}</span></div></div>
-  <section class="box"><h3>Neue Unterlagen</h3><div class="slist">${docs.slice(0,4).map(d=>`<button type="button" class="srow" data-wdoc="${esc(d.id)}"><span class="dot p-ok"></span><span class="sm"><b>${esc(d.t)}</b><span>${fmtD(d.d)}</span></span><span></span><span class="go">›</span></button>`).join("")||'<p class="muted small" style="margin:0">Noch keine Unterlagen.</p>'}</div></section>
+  ${docs.filter(d=>d.kind==="sonder"&&d.info?.due>=today()).map(d=>`<div class="callout warnc"><b>Sonderumlage ${esc(d.info.title||"")}:</b> ${eur(d.info.amount)} fällig am ${fmtD(d.info.due)}.</div>`).join("")}<section class="box"><h3>Neue Unterlagen</h3><div class="slist">${docs.slice(0,4).map(d=>`<button type="button" class="srow" data-wdoc="${esc(d.id)}"><span class="dot p-ok"></span><span class="sm"><b>${esc(d.t)}</b><span>${fmtD(d.d)}</span></span><span></span><span class="go">›</span></button>`).join("")||'<p class="muted small" style="margin:0">Noch keine Unterlagen.</p>'}</div></section>
   ${S.notices.filter(n=>!n.unit).length?`<section class="box"><h3>Aushänge</h3>${S.notices.filter(n=>!n.unit).slice(0,3).map(n=>`<div class="item" style="grid-template-columns:minmax(0,1fr)"><div><div class="t">${esc(n.title)}</div><div class="d">${esc(n.body||"")}</div></div></div>`).join("")}</section>`:""}`;};
 V["e-docs"]=()=>`<h2>Unterlagen</h2><section class="box"><div class="slist">${myWegDocs().filter(d=>d.kind!=="res").map(d=>`<button type="button" class="srow" data-wdoc="${esc(d.id)}"><span class="dot p-ok"></span><span class="sm"><b>${esc(d.t)}</b><span>${fmtD(d.d)}</span></span><span></span><span class="go">›</span></button>`).join("")||'<p class="muted small" style="margin:0">Noch keine Unterlagen. Sobald die Verwaltung etwas sendet, steht es hier.</p>'}</div></section>`;
 V["e-res"]=()=>{const R=myWegDocs().find(d=>d.kind==="res");const rows=R?.info?.rows||[];
@@ -2510,7 +2510,7 @@ function readingErr(m,v,date){if(!m)return "Zähler nicht gefunden.";if(!Number.
   return "";}
 function addReading(m,r){m.readings=(m.readings||[]).filter(x=>!(x.d===r.d&&x.v===r.v));m.readings.push(r);m.readings.sort((a,b)=>a.d.localeCompare(b.d));}
 
-if(/[?&]hwtest\b/.test(location.search))window.__hw={raiseCalc,arrears,rentAt,lastChange,thirdWorkday,holidaysDE,monthPlus,monthEnd,addMonthsD,taxCalc,icsFile,readingErr,brand,delDue,logoSrc,priceFor,dutyItems,grstNext,ppNew,unitById,eur,eur0,deNum,applyRaises,rentAccount,blank,render,save,get S(){return S;},set S(v){S=v;}};
+if(/[?&]hwtest\b/.test(location.search))window.__hw={raiseCalc,arrears,rentAt,lastChange,thirdWorkday,holidaysDE,monthPlus,monthEnd,addMonthsD,taxCalc,icsFile,readingErr,brand,delDue,logoSrc,priceFor,parseAmt,sonderShares,dutyItems,grstNext,ppNew,unitById,eur,eur0,deNum,applyRaises,rentAccount,blank,render,save,get S(){return S;},set S(v){S=v;}};
 // Barrierefreiheit: Felder ohne sichtbare Beschriftung bekommen eine aus Spaltenkopf, Platzhalter oder Zeile
 function autoLabel(){document.querySelectorAll("#view input:not([type=hidden]), #view select, #view textarea").forEach(el=>{
   if(el.closest("label")||el.getAttribute("aria-label")||(el.id&&document.querySelector(`label[for="${el.id}"]`)))return;
@@ -2586,6 +2586,41 @@ function wireDuty(){
   on("#dutyedit","click",()=>{state.dutyEdit=!(state.dutyEdit||!dutyItems().length);render();});
   on("#f-duty","submit",(e,f)=>{e.preventDefault();const d=fd(f);const g=d.grst?parseAmt(d.grst):null;if(g!=null&&!(g>=0&&g<1e6)){toast("Bitte einen gültigen Betrag eingeben.");return;}
     change(()=>{const D0=dutyState();Object.assign(D0,{grst:g,grstYearly:!!d.grstYearly,fsb:/^\d{4}-\d{2}$/.test(d.fsb||"")?d.fsb:"",ea:/^\d{4}-\d{2}-\d{2}$/.test(d.ea||"")?d.ea:"",bought:/^\d{4}-\d{2}-\d{2}$/.test(d.bought||"")?d.bought:"",insulated:!!d.insulated});state.dutyEdit=false;});toast("Gespeichert.");});
+}
+
+// ---------- WEG: Sonderumlagen (Beschluss nach § 28 Abs. 1 WEG, Verteilung nach MEA oder je Einheit) ----------
+function wegSonder(){const W=wegState();W.sonder=W.sonder||[];return W.sonder;}
+function sonderShares(s){const us=wegUnits();const w=us.map(u=>s.key==="units"?1:wegMea(u.id));const tot=w.reduce((a,b)=>a+b,0)||1;const cents=Math.round((Number(s.total)||0)*100);
+  const raw=w.map(x=>cents*x/tot);const base=raw.map(Math.floor);let rest=cents-base.reduce((a,b)=>a+b,0);
+  raw.map((x,i)=>[x-base[i],i]).sort((a,b)=>b[0]-a[0]).forEach(([,i])=>{if(rest>0){base[i]++;rest--;}});
+  return us.map((u,i)=>({u,amt:base[i]/100}));}
+function sonderLetters(s,only){const R=sonderShares(s).filter(r=>r.amt>0&&(!only||only.includes(r.u.id)));
+  return wegDoc("Sonderumlage "+s.title,R.map(r=>`<div class="pg">${wegLetterHead(r.u)}<p style="text-align:right">${fmtD(today())}</p><h1>Sonderumlage: ${esc(s.title)}</h1>
+  <p>Die Eigentümergemeinschaft hat ${s.res?`mit Beschluss Nr. ${esc(String(s.res))} `:""}eine Sonderumlage von insgesamt <b>${eur(s.total)}</b> beschlossen. Verteilt wird ${s.key==="units"?"zu gleichen Teilen je Einheit":"nach Miteigentumsanteilen"}.</p>
+  <table><tr><td>Ihr Anteil${s.key==="units"?"":` (MEA ${num(wegMea(r.u.id),1)}/${num(wegMeaSum(),1)})`}</td><td class="num"><b>${eur(r.amt)}</b></td></tr><tr><td>Fällig am</td><td class="num"><b>${fmtD(s.due)}</b></td></tr></table>
+  <p>Bitte überweisen Sie den Betrag bis zum Fälligkeitstag auf das Konto der Gemeinschaft${S.weg?.iban?` (IBAN ${esc(S.weg.iban)})`:""}, Verwendungszweck: „Sonderumlage ${esc(s.title)}, ${esc(street())} ${esc(r.u.hnr)} ${esc(short(r.u))}“.</p>
+  <p>Mit freundlichen Grüßen<br>Ihre Verwaltung</p></div>`));}
+function sonderBox(){const L=wegSonder();const W=wegState();
+  return `<section class="box"><h3>Sonderumlagen</h3>${L.length?L.map(s=>{const R=sonderShares(s);const paid=R.filter(r=>s.paid?.[r.u.id]).reduce((a,r)=>a+r.amt,0);const late=s.due<today();
+    return `<details class="srowd" ${state.wsOpen===s.id?"open":""} data-wsdet="${esc(s.id)}"><summary class="srow"><span class="dot ${paid>=s.total-0.005?"p-ok":late?"p-bad":"p-warn"}"></span><span class="sm"><b>${esc(s.title)} · ${eur(s.total)}</b><span>fällig ${fmtD(s.due)} · bezahlt ${eur(paid)} von ${eur(s.total)}${s.sent?` · versendet ${fmtD(s.sent)}`:""}</span></span><span></span><span class="go">›</span></summary>
+    <div class="tbl"><table><thead><tr><th>Wohnung</th><th>Eigentümer</th><th class="num">Anteil</th><th>Bezahlt</th></tr></thead><tbody>${R.map(r=>`<tr><td><b>${esc(r.u.hnr)} · ${esc(short(r.u))}</b></td><td>${esc(wegOwnerName(r.u))}</td><td class="num">${eur(r.amt)}</td><td><input type="checkbox" aria-label="bezahlt ${esc(r.u.hnr)} ${esc(short(r.u))}" data-wspaid="${esc(s.id)}|${esc(r.u.id)}" ${s.paid?.[r.u.id]?"checked":""}></td></tr>`).join("")}</tbody></table></div>
+    <div class="row"><button type="button" class="primary" data-wssend="${esc(s.id)}">${s.sent?"Erneut an Eigentümer senden":"An Eigentümer senden"}</button><button type="button" data-wsprint="${esc(s.id)}">Briefe ansehen</button><button type="button" class="ghost" data-wsdel="${esc(s.id)}" style="color:var(--muted)">Löschen</button></div></details>`;}).join(""):`<p class="small muted" style="margin:0">Für Ausgaben, die der Wirtschaftsplan und die Rücklage nicht decken, z. B. eine Dachreparatur. Voraussetzung ist ein Beschluss der Eigentümer.</p>`}
+    ${`<details ${L.length?"":"open"}><summary class="small">Neue Sonderumlage</summary><form class="add" id="f-wsnew" style="border:0;padding:8px 0 0"><label style="flex:2 1 220px">Zweck<input name="title" required maxlength="80" placeholder="z. B. Dachrinnen Haus 4"></label>
+    <label style="flex:1 1 130px">Betrag gesamt €<input name="total" required inputmode="decimal" placeholder="8.400"></label><label style="flex:1 1 150px">Verteilung<select name="key"><option value="mea">nach MEA</option><option value="units">je Einheit gleich</option></select></label>
+    <label style="flex:1 1 150px">Fällig am<input name="due" type="date" required value="${addDays(today(),30)}"></label><label style="flex:1 1 150px">Beschluss<select name="res"><option value="">ohne Nummer</option>${(W.res||[]).filter(r=>r.result==="angenommen").map(r=>`<option value="${r.no}">Nr. ${r.no}: ${esc(r.text.slice(0,40))}</option>`).join("")}</select></label>
+    <button class="primary" type="submit">Anlegen</button></form></details>`}</section>`;}
+function wireSonder(){
+  on("#f-wsnew","submit",(e,f)=>{e.preventDefault();const d=fd(f);const total=parseAmt(d.total);if(!(total>0&&total<1e8)){toast("Bitte einen gültigen Betrag eingeben.");return;}
+    if(d.key!=="units"&&!wegMeaSum()){toast("Bitte zuerst die Miteigentumsanteile eintragen.");return;}
+    const id=uid();change(()=>{wegSonder().unshift({id,title:d.title.trim(),total:Math.round(total*100)/100,key:d.key==="units"?"units":"mea",due:d.due,res:d.res||"",paid:{},sent:""});state.wsOpen=id;});toast("Sonderumlage angelegt.");});
+  on("[data-wsdet]","toggle",(e,el)=>{if(el.open)state.wsOpen=el.dataset.wsdet;else if(state.wsOpen===el.dataset.wsdet)state.wsOpen=null;});
+  on("[data-wspaid]","change",(e,el)=>{const [sid,u]=el.dataset.wspaid.split("|");const s=wegSonder().find(x=>x.id===sid);if(!s)return;state.wsOpen=sid;change(()=>{s.paid=s.paid||{};if(el.checked)s.paid[u]=today();else delete s.paid[u];});});
+  on("[data-wsprint]","click",(e,b)=>{const s=wegSonder().find(x=>x.id===b.dataset.wsprint);if(s)openHtml(sonderLetters(s));});
+  on("[data-wssend]","click",(e,b)=>{const s=wegSonder().find(x=>x.id===b.dataset.wssend);if(!s)return;state.wsOpen=s.id;
+    change(()=>{sonderShares(s).filter(r=>r.amt>0).forEach(r=>wegPublish("sonder",s.id,r.u.id,"Sonderumlage "+s.title,sonderLetters(s,[r.u.id]),{amount:r.amt,due:s.due,title:s.title}));s.sent=today();});
+    toast("Zahlungsaufforderungen gesendet. Die Eigentümer sehen sie in ihren Unterlagen.");});
+  on("[data-wsdel]","click",(e,b)=>{if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Wirklich löschen?";return;}const id=b.dataset.wsdel;
+    change(()=>{const W=wegState();W.sonder=wegSonder().filter(x=>x.id!==id);S.wegDocs=(S.wegDocs||[]).filter(d=>!(d.kind==="sonder"&&d.y===id));});toast("Sonderumlage gelöscht.");});
 }
 
 S=blank();
