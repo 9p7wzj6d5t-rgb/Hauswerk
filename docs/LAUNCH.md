@@ -55,3 +55,10 @@ In GitHub unter Settings > Secrets and variables > Actions: `SUPABASE_DB_URL` un
 
 ## Solar-Abruf (SolarEdge)
 `supabase functions deploy solar` (mit Anmeldeprüfung). Kostenlos im Free-Tarif. Andere Hersteller (SMA, Fronius, Huawei, Enphase) laufen vorerst über den CSV-Export ihrer Portale; Fronius' Cloud-Schnittstelle ist nur für Firmenkunden und kostenpflichtig.
+
+## Module freischalten (Betreiber)
+Einmalig nach Jans erster Anmeldung im SQL-Editor: `insert into operators(user_id) select id from auth.users where email = '<Jans E-Mail>';`
+Danach sieht Jan unter Einstellungen den Bereich „Betreiber: Kunden und Module“ und schaltet je Kunde Tarif, bezahlte Wohnungen und Module frei.
+Module: uebergabe, hausmeister, hausalltag, zaehler, nebenkosten, finanzen, solar. Ohne festgelegte Module hat ein Kunde alles (private Vermieter).
+Über Stripe: Preis-Metadaten `modules = "uebergabe,hausmeister"` setzen; die Menge im Abo zählt als bezahlte Wohnungen.
+Neue Liegenschaften können 30 Tage alles testen; danach ist ohne Abo nur 1 Wohnung möglich (Datenbank-Trigger).

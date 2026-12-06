@@ -43,7 +43,8 @@ function from(table) {
       if (!rows.length) return { data: [], error: null };
       const ks = Object.keys(rows[0]);
       sql = `insert into ${ident(table)} (${ks.map(ident).join(",")}) values ${rows.map((r) => "(" + ks.map((k) => P(val(k, r[k]))).join(",") + ")").join(",")}`;
-      if (st.op === "upsert") sql += ` on conflict (id) do update set ${ks.filter((k) => k !== "id").map((k) => `${ident(k)} = excluded.${ident(k)}`).join(",")}`;
+      const pk = ks.includes("id") ? "id" : ks[0];
+      if (st.op === "upsert") sql += ` on conflict (${ident(pk)}) do update set ${ks.filter((k) => k !== pk).map((k) => `${ident(k)} = excluded.${ident(k)}`).join(",")}`;
     }
     const r = await q(sql, params);
     if (r.error) { if (process.env.DBG) console.log('SQLFEHLER', table, st.op, JSON.stringify(st.body).slice(0,1500)); return r; }
@@ -61,7 +62,10 @@ const users = { L: "11111111-1111-1111-1111-111111111111", T: "22222222-2222-222
 const client = {
   from, rpc,
   auth: { async getSession() { return { data: { session: UID ? { user: { id: UID, email: "x@y.de", user_metadata: { name: "Test" } } } : null } }; }, async signOut() {} },
-  storage: { from: () => ({ async upload() { return { error: null }; }, async createSignedUrls(ps) { return { data: ps.map((p) => ({ path: p, signedUrl: "https://signed/" + p })) }; } }) },
+  storage: { from: () => ({
+    async upload(path) { const r = await q("insert into storage.objects(bucket_id, name) values ('files', $1)", [path]); return { error: r.error }; },
+    async createSignedUrls(ps) { const r = await q("select name from storage.objects where bucket_id = 'files' and name = any($1)", [ps]); const ok = new Set((r.data || []).map((x) => x.name)); return { data: ps.map((p) => ({ path: p, signedUrl: ok.has(p) ? "https://signed/" + p : null, error: ok.has(p) ? null : "not found" })) }; },
+    async list(prefix) { const r = await q("select name from storage.objects where bucket_id = 'files' and name like $1", [prefix + "%"]); return { data: (r.data || []).map((x) => ({ name: x.name })), error: r.error }; } }) },
   channel: () => ({ on() { return this; }, subscribe() { return this; } }), removeChannel() {},
 };
 BE._useClient(client);
@@ -160,13 +164,53 @@ ok(!lastErr && S.notices.length === 1 && S.units.length === 2 && S.house.name ==
 lastErr = null; await BE.save(S); ok(!lastErr, "Speichern ohne Änderung ohne Fehler");
 
 // 6) Finanzen und Nebenkosten bleiben beim Vermieter
-S.fin = { tx: [{ id: "f1", d: "2025-01-03", amt: 780, name: "Schmidt", type: "rent", tax: "inc_rent" }], rules: {}, cfg: { skr: "03", afa: { 2025: 1200 } } };
+S.fin = { tx: [{ id: "f1", d: "2025-01-03", amt: 780, name: "Schmidt", type: "rent", tax: "inc_rent" }, { id: "f2", d: "2025-02-01", amt: -80, name: "Beleg", type: "cost", kind: "Sonstiges", tax: "wk_other", file: "data:image/png;base64,iVBORw0KGgo=" }], rules: {}, cfg: { skr: "03", afa: { 2025: 1200 } } };
 S.nk = { periods: { "2025|2": { from: "2025-01-01", to: "2025-12-31", costs: [{ kind: "Grundsteuer", amount: 900, key: "area" }], persons: {}, varShare: 70, sent: {} } } };
 lastErr = null; await BE.save(S); r = await BE.load(); S = r.S;
-ok(!lastErr && S.fin.tx.length === 1 && S.fin.cfg.afa["2025"] === 1200 && S.nk.periods["2025|2"].costs.length === 1, "Vermieter speichert Finanzen und Nebenkosten");
+ok(!lastErr && S.fin.tx.length === 2 && S.fin.tx[1].file.startsWith("https://signed/") && S.fin.cfg.afa["2025"] === 1200 && S.nk.periods["2025|2"].costs.length === 1, "Vermieter speichert Finanzen und Nebenkosten");
 UID = users.T; await BE.currentUser();
 const leak = await q("select settings from properties");
 ok(!JSON.stringify(leak.data || []).includes("Schmidt") && !JSON.stringify(leak.data || []).includes("Grundsteuer"), "Mieter sieht keine Finanzen und keine Nebenkosten-Rohdaten");
 const leak2 = await q("select * from property_shared");
+const files = (await q("select name from storage.objects")).data || [];
+ok(files.length > 0 && files.every((f) => !f.name.includes("/a/")), "Mieter sieht keine Belege oder Dateien der Verwaltung (" + files.length + " Dateien sichtbar)");
+const fake = await q("insert into storage.objects(bucket_id, name) values ('files', $1)", [files[0]?.name.split("/")[0] + "/a/hack.png"]);
+ok(!!fake.error, "Mieter kann nicht in den Verwaltungsbereich hochladen");
 ok(!JSON.stringify(leak2.data || []).includes("inc_rent"), "Auch die geteilte Hausansicht enthält keine Finanzen");
+
+// 7) Hausmeister sieht keine Verwaltungsdaten
+UID = users.J; await BE.currentUser();
+const jAdm = await q("select data from property_admin");
+const jSet = await q("select settings::text as s from properties");
+ok((jAdm.data || []).length === 0 && !(jSet.data || []).some((r) => r.s.includes("inc_rent")), "Hausmeister sieht keine Finanzen und Nebenkosten");
+
+// 8) Abo-Grenze: nach der Testzeit nur 1 Wohnung ohne Abo
+const pidRow = (await pool.query("select id from properties limit 1")).rows[0];
+await pool.query("update properties set created_at = now() - interval '40 days' where id = $1", [pidRow.id]);
+UID = users.L; await BE.currentUser();
+r = await BE.load(); S = r.S;
+const cnt = S.units.length;
+S.units.push({ id: "a9", hnr: "1", name: "Nr. 1, Neu", size: 50, rooms: 2, floor: "", tenant: null, lease: null, meters: [], circuits: [], devices: [], docs: [], tenancies: [] });
+lastErr = null; await BE.save(S);
+ok(cnt >= 1 && !!lastErr && String(lastErr.message || lastErr).includes("HW_PLAN_LIMIT"), "Ohne Abo keine weitere Wohnung nach der Testzeit");
+const pi = await BE.planInfo();
+ok(pi && pi.allows === 1, "App kennt die Grenze (1 Wohnung)");
+const hack = await q("update properties set plan = 'paid', plan_units = 99, modules = null where id = $1", [pidRow.id]);
+ok(!!hack.error, "Vermieter kann sein Abo nicht selbst freischalten");
+
+// 9) Betreiber schaltet Abo und Module frei
+await pool.query("insert into operators(user_id) values ($1) on conflict do nothing", [users.L]);
+const set = await q("select op_set($1, array['uebergabe','zaehler'], 'paid', null, 5)", [pidRow.id]);
+await pool.query("delete from operators where user_id = $1", [users.L]);
+ok(!set.error, "Betreiber setzt Tarif und Module");
+r = await BE.load(); S = r.S;
+ok(Array.isArray(S.modules) && S.modules.join() === "uebergabe,zaehler", "App sieht gebuchte Module");
+S.units = S.units.filter((u) => u.id !== "a9"); S.units.push({ id: "a9", hnr: "1", name: "Nr. 1, Neu", size: 50, rooms: 2, floor: "", tenant: null, lease: null, meters: [], circuits: [], devices: [], docs: [], tenancies: [] });
+lastErr = null; await BE.save(S);
+ok(!lastErr, "Mit Abo weitere Wohnung möglich");
+const noop = await q("select op_list()");
+ok(!!noop.error, "Normale Nutzer sehen die Kundenliste nicht");
+UID = users.T; await BE.currentUser();
+r = await BE.load(); 
+ok(Array.isArray(r.S.modules) && r.S.modules.includes("zaehler"), "Mieter-App kennt die Module");
 await pool.end();

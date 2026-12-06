@@ -137,8 +137,30 @@ export async function removeMember(userId) {
 }
 export async function planInfo() {
   if (!isAdmin()) return null;
-  const { data } = await sb.from("properties").select("plan, plan_until").eq("id", ctx.pid).single();
-  return data;
+  const { data } = await sb.from("properties").select("plan, plan_until, plan_units, created_at, kind").eq("id", ctx.pid).single();
+  return data ? { ...data, allows: allowsUnits(data) } : data;
+}
+
+// Wie viele Wohnungen das Abo erlaubt (gleiche Regel wie der Datenbank-Trigger plan_allows_units)
+export function allowsUnits(p) {
+  if (!p) return Infinity;
+  if (p.kind === "eigenheim") return Infinity;
+  if (p.created_at && Date.now() - new Date(p.created_at).getTime() < 30 * 864e5) return Infinity;
+  if (p.plan === "paid" && (!p.plan_until || p.plan_until >= new Date().toISOString().slice(0, 10))) return 1 + Math.max(0, p.plan_units || 0);
+  return 1;
+}
+export function trialEnds(p) { return p?.created_at ? new Date(new Date(p.created_at).getTime() + 30 * 864e5).toISOString().slice(0, 10) : null; }
+
+// ---------- Betreiber: Kunden, Abos und Module ----------
+export async function isOperator() {
+  if (!configured || ctx.mode !== "live" || !ctx.user) return false;
+  const { data } = await sb.from("operators").select("user_id").eq("user_id", ctx.user.id);
+  return !!(data && data.length);
+}
+export async function opList() { const { data, error } = await sb.rpc("op_list"); if (error) throw error; return data || []; }
+export async function opSet(p, modules, plan, until, units) {
+  const { error } = await sb.rpc("op_set", { p, p_modules: modules, p_plan: plan, p_until: until || null, p_units: units || 0 });
+  if (error) throw error;
 }
 
 // ---------- Laden ----------
@@ -151,17 +173,20 @@ export async function load(pid) {
   localStorage.setItem("hw.pid", ctx.pid);
 
   const staff = place.role !== "tenant";
-  const [prop, shared, units, tens, items] = await Promise.all([
+  const adminRole = place.role === "owner" || place.role === "manager";
+  const [prop, shared, units, tens, items, padm] = await Promise.all([
     staff ? sb.from("properties").select("*").eq("id", ctx.pid).single() : Promise.resolve({ data: null }),
     sb.from("property_shared").select("*").eq("id", ctx.pid).single(),
     sb.from("units").select("*").eq("property_id", ctx.pid).order("created_at").order("id"),
     sb.from("tenancies").select("*").eq("property_id", ctx.pid),
     sb.from("items").select("*").eq("property_id", ctx.pid).order("created_at"),
+    adminRole ? sb.from("property_admin").select("data").eq("property_id", ctx.pid) : Promise.resolve({ data: [] }),
   ]);
+  if (padm.error) throw padm.error;
   for (const r of [shared, units, tens, items]) if (r.error) throw r.error;
   if (prop.error) throw prop.error;
 
-  const rows = { prop: prop.data, shared: shared.data, units: units.data, tens: tens.data, items: items.data };
+  const rows = { prop: prop.data, shared: shared.data, units: units.data, tens: tens.data, items: items.data, adm: (padm.data && padm.data[0] && padm.data[0].data) || {} };
   await signFiles(rows);
   const S = build(rows, place);
   // Stand merken, damit nur echte Änderungen gespeichert werden
@@ -171,13 +196,14 @@ export async function load(pid) {
   return { S, places };
 }
 
-function build({ prop, shared, units, tens, items }, place) {
-  const set = prop ? prop.settings || {} : {};
+function build({ prop, shared, units, tens, items, adm }, place) {
+  const set = { ...(prop ? prop.settings || {} : {}), ...(adm || {}) };
   const sh = shared.shared || {};
   const src = prop ? set : sh;
   const it = (k) => items.filter((x) => x.kind === k).map((x) => ({ ...x.data, id: x.id }));
   const S = {
     v: 7,
+    modules: shared.modules ?? null,
     house: { ...(src.house || {}), name: shared.name, street: shared.street, postcode: shared.postcode, town: shared.city, city: [shared.postcode, shared.city].filter(Boolean).join(" ") },
     units: [], tenants: [],
     houseMeters: src.houseMeters || [],
@@ -229,7 +255,9 @@ function build({ prop, shared, units, tens, items }, place) {
 }
 
 // ---------- Speichern ----------
-const SETTINGS_KEYS = ["house", "waste", "crafts", "emerg", "janitor", "houseMeters", "market", "home", "nk", "fin", "solar", "heatInfoSent"];
+const SETTINGS_KEYS = ["house", "waste", "crafts", "emerg", "janitor", "houseMeters", "market", "home"];
+// Nur Eigentümer und Verwaltung (eigene Tabelle property_admin, nicht für den Hausmeister)
+const ADMIN_KEYS = ["nk", "fin", "solar", "heatInfoSent"];
 function sharedOf(S) {
   const E = S.emerg || {};
   const tc = E.tenantCraft || {};
@@ -246,6 +274,7 @@ function tenancyAtDate(S, unitId, date) {
 }
 function serialize(S, { kind }) {
   const settings = Object.fromEntries(SETTINGS_KEYS.map((k) => [k, S[k] ?? null]));
+  const adminData = Object.fromEntries(ADMIN_KEYS.map((k) => [k, S[k] ?? null]));
   const shared = sharedOf(S);
   const units = [], tenancies = [], items = [];
   if (kind !== "eigenheim") {
@@ -288,17 +317,19 @@ function serialize(S, { kind }) {
     if (S.cleaning && isAdmin()) S.cleaning.roster = Object.fromEntries([...new Set(S.units.filter((u) => !u.pseudo).map((u) => u.hnr))].map((h) => [h, S.units.filter((u) => !u.pseudo && u.hnr === h && u.tenant && S.tenants.find((t) => t.id === u.tenant)?.active).map((u) => ({ id: u.id, label: u.name, name: S.tenants.find((t) => t.id === u.tenant)?.name || "" }))]));
     if (S.cleaning) items.push({ id: ctx.pid + ":cleaning", kind: "cleaning", unit_id: null, tenancy_id: null, hnr: null, to_janitor: false, data: S.cleaning });
   }
-  return { settings, shared, units, tenancies, items };
+  return { settings, adminData, shared, units, tenancies, items };
 }
 function remember(ser) {
   ctx.sent.set("property", JSON.stringify({ settings: ser.settings, shared: ser.shared }));
+  ctx.sent.set("admin", JSON.stringify(ser.adminData));
   ser.units.forEach((r) => ctx.sent.set("u:" + r.id, JSON.stringify(r)));
   ser.tenancies.forEach((r) => ctx.sent.set("t:" + r.id, JSON.stringify(r)));
   ser.items.forEach((r) => ctx.sent.set("i:" + r.id, JSON.stringify(r)));
 }
 
 // Dateien: data:-URLs werden in den privaten Speicher hochgeladen, in der Datenbank steht nur der Pfad.
-async function outFiles(obj) {
+async function outFiles(obj, scope = "a") {
+  if (Array.isArray(obj) && typeof scope === "function") return Promise.all(obj.map((r) => outFiles(r, scope(r))));
   const jobs = [];
   const walk = (o) => {
     if (!o || typeof o !== "object") return;
@@ -312,14 +343,15 @@ async function outFiles(obj) {
   };
   walk(obj);
   for (const [o, k, v] of jobs) {
-    let path = ctx.fileUp.get(v);
+    const ck = scope + "|" + v;
+    let path = ctx.fileUp.get(ck);
     if (!path) {
       const blob = await (await fetch(v)).blob();
       const ext = (blob.type.split("/")[1] || "bin").replace("jpeg", "jpg").replace(/[^a-z0-9]/g, "");
-      path = `${ctx.pid}/${uuid()}.${ext}`;
+      path = `${ctx.pid}/${scope}/${uuid()}.${ext}`;
       const { error } = await sb.storage.from("files").upload(path, blob, { contentType: blob.type, upsert: false });
       if (error) throw error;
-      ctx.fileUp.set(v, path);
+      ctx.fileUp.set(ck, path);
       ctx.fileOut.set(v, path);
     }
     o[k] = "sbfile:" + path;
@@ -351,11 +383,18 @@ async function push(S) {
   // Liegenschaft
   const propJson = JSON.stringify({ settings: ser.settings, shared: ser.shared });
   if (admin && ctx.sent.get("property") !== propJson) {
-    const settings = await outFiles(clone(ser.settings)); const shared = await outFiles(clone(ser.shared));
+    const settings = await outFiles(clone(ser.settings), "s"); const shared = await outFiles(clone(ser.shared), "h");
     const h = S.house || {};
     const { error } = await sb.from("properties").update({ settings, shared, name: h.name || undefined, street: h.street ?? undefined, postcode: h.postcode ?? undefined, city: h.town ?? undefined }).eq("id", ctx.pid);
     if (error) throw error;
     ctx.sent.set("property", propJson);
+  }
+  const admJson = JSON.stringify(ser.adminData);
+  if (admin && ctx.sent.get("admin") !== admJson) {
+    const data = await outFiles(clone(ser.adminData), "a");
+    const { error } = await sb.from("property_admin").upsert([{ property_id: ctx.pid, data }]);
+    if (error) throw error;
+    ctx.sent.set("admin", admJson);
   }
   // Wohnungen
   const unitRows = [];
@@ -378,7 +417,7 @@ async function push(S) {
     }
   }
   if (unitRows.length) {
-    const rows = await outFiles(clone(unitRows));
+    const rows = await outFiles(clone(unitRows), (r) => "u-" + r.id);
     const { error } = await sb.from("units").upsert(rows);
     if (error) throw error;
     unitRows.forEach((r) => ctx.sent.set("u:" + r.id, JSON.stringify(r)));
@@ -395,7 +434,7 @@ async function push(S) {
   // Einträge
   const iRows = ser.items.filter((r) => ctx.sent.get("i:" + r.id) !== JSON.stringify(r) && (admin || (KIND_OK[ctx.memberRole] || []).includes(r.kind)));
   if (iRows.length) {
-    const rows = await outFiles(clone(iRows)).then((rs) => rs.map((r) => ({ ...r, property_id: ctx.pid })));
+    const rows = await outFiles(clone(iRows), (r) => (r.tenancy_id ? "t-" + r.tenancy_id : r.unit_id ? "u-" + r.unit_id : "h")).then((rs) => rs.map((r) => ({ ...r, property_id: ctx.pid })));
     for (let i = 0; i < rows.length; i += 200) {
       const { error } = await sb.from("items").upsert(rows.slice(i, i + 200));
       if (error) throw error;
