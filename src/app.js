@@ -1878,7 +1878,7 @@ function wireOp(){
 }
 /* ================= Für Mieter: Fristen, Balkonkraftwerk, Vorjahresvergleich, Kaution, Umzug ================= */
 // Rückmeldefrist je Meldung: dringend 1 Tag, sonst 7 Tage bis zur ersten Reaktion des Vermieters
-const dmgDue=d=>d.at+(d.urgency==="dringend"?1:7)*864e5;
+const dmgDue=d=>d.at+(d.urgency==="dringend"?1:7)*864e5; // Richtwert, keine gesetzliche Frist
 const remindText=d=>`Erinnerung zu meiner Meldung „${d.title}“`;
 const dmgReminded=d=>Math.max(0,...S.messages.filter(m=>m.unit===d.unit&&m.from==="tenant"&&String(m.text||"").startsWith(remindText(d))).map(m=>m.at));
 const dmgLate=d=>d.status==="gemeldet"&&Date.now()>dmgDue(d)&&d.kind!=="bkw";
@@ -1931,7 +1931,7 @@ function kautionLetter(u,tc,K){const ded=String(K.ded||"").split("\n").map(l=>l.
 function moveChecklist(u,kind){const ms=u.meters.map(m=>{const r=[...(m.readings||[])].sort((a,b)=>b.d.localeCompare(a.d))[0];return `${m.type} Zähler ${m.no}${r?`, letzter Stand ${num(r.v,1)} am ${fmtD(r.d)}`:""}`;});
   const ein=kind!=="Auszug";return [
     ein?"Wohnung beim Bürgeramt innerhalb von 2 Wochen anmelden; die Wohnungsgeberbestätigung bekommst du von uns":"Neue Wohnung beim Bürgeramt anmelden (innerhalb von 2 Wochen)",
-    ein?"Stromvertrag ab Einzugstag abschließen, mit Zählernummer und Zählerstand vom Übergabetag":"Strom beim Anbieter zum Auszugstag abmelden, und zwar vorher: seit dem 24-Stunden-Wechsel geht das nicht mehr rückwirkend",
+    ein?"Stromvertrag ab Einzugstag abschließen, mit Zählernummer und Zählerstand vom Übergabetag":"Strom und Gas beim Anbieter zum Auszugstag abmelden, mit Zählerstand vom Übergabetag",
     ...ms.map(x=>x),
     ein?"Internet rechtzeitig bestellen (Anschluss oft 2 bis 4 Wochen Vorlauf)":"Internet kündigen oder umziehen lassen",
     "Rundfunkbeitrag ummelden (rundfunkbeitrag.de)","Nachsendeauftrag bei der Post einrichten",ein?"Hausratversicherung auf die neue Adresse umstellen":"Schlüssel vollständig zur Übergabe mitbringen"];}
@@ -2147,7 +2147,7 @@ function wireWeg(){
   on("[data-wprot]","click",(e,b)=>openHtml(wegProtocol(wegState().meetings.find(m=>m.id===b.dataset.wprot))));
   on("#f-wegvote","submit",(e,f)=>{e.preventDefault();const close=e.submitter?.name==="close";const W=wegState();const M=W.meetings.find(m=>m.id===f.dataset.id);const d=fd(f);
     change(()=>{M.chair=d.chair||"";M.tops.forEach((t,i)=>{t.text=(d["text_"+i]||"").trim();if(t.vote){t.mode=d["mode_"+i];t.yes=parseAmt(d["yes_"+i])||0;t.no=parseAmt(d["no_"+i])||0;t.abst=parseAmt(d["abst_"+i])||0;}});
-      if(close){M.closed=today();M.tops.filter(t=>t.vote).forEach(t=>{W.res.push({no:W.res.length+1,date:M.date,kind:"Versammlung",meeting:M.id,text:t.text||t.t,result:t.yes>t.no?"angenommen":"abgelehnt",notes:[]});});}});
+      if(close){M.closed=today();M.tops.filter(t=>t.vote).forEach(t=>{W.res.push({no:W.res.length+1,date:M.date,kind:"Versammlung, "+(M.place||"ohne Ort")+(M.online?" (auch online)":""),meeting:M.id,text:t.text||t.t,result:t.yes>t.no?"angenommen":"abgelehnt",notes:[]});});}});
     if(close){openHtml(wegProtocol(M));toast("Abgeschlossen. Beschlüsse sind in der Beschluss-Sammlung.");}else toast("Gespeichert.");});
   on("#wreslist","click",()=>openHtml(wegResList()));
   on("[data-wnote]","click",(e,b)=>{const n=Number(b.dataset.wnote);state.wnote=state.wnote===n?null:n;render();});
