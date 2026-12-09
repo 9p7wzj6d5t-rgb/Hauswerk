@@ -333,12 +333,12 @@ V["v-start"]=()=>{
   return `<div><div class="eyebrow">${esc([S.house.name,S.house.city].filter(Boolean).join(", "))}</div><h2>Übersicht</h2></div>${startBox()}${rentHints()}
   <div class="kpis">
     <a class="kpi kbtn" href="#v-units"><span class="l">Wohnungen</span><span class="v">${occ}/${S.units.length}</span><span class="s">vermietet</span></a>
-    <button type="button" class="kpi kbtn" data-sheet="ll-dmg"><span class="l">Offene Schäden</span><span class="v ${open.length?"warn":"ok"}">${open.length}</span><span class="s">${open.filter(d=>d.urgency==="dringend").length} dringend <span class="go">›</span></span></button>
+    <button type="button" class="kpi kbtn" data-sheet="ll-dmg"><span class="l">Offene Schäden</span><span class="v ${open.filter(d=>!isReq(d)).length?"warn":"ok"}">${open.filter(d=>!isReq(d)).length}</span><span class="s">${open.filter(d=>!isReq(d)&&d.urgency==="dringend").length} dringend${open.filter(isReq).length?`, ${open.filter(isReq).length} ${open.filter(isReq).length>1?"Anträge":"Antrag"}`:""} <span class="go">›</span></span></button>
     <button type="button" class="kpi kbtn" data-sheet="ll-msg"><span class="l">Neue Nachrichten</span><span class="v ${unread?"warn":""}">${unread}</span><span class="s">von Mietern <span class="go">›</span></span></button>
     <div class="kpi"><span class="l">Mieteinnahmen</span><span class="v">${eur0(S.units.reduce((s,u)=>s+(u.tenant&&u.lease?u.lease.cold:0),0))}</span><span class="s">kalt pro Monat</span></div>
   </div>
   <div class="cols">
-    <section class="box"><div class="row spread"><h3>Offene Schäden</h3><a class="btn" href="#v-dmg">Alle</a></div><div class="list">${open.map(d=>`<div class="item clickable" data-open="v-dmg|${d.id}" tabindex="0" role="button"><span class="dot ${d.urgency==="dringend"?"p-bad":"p-warn"}"></span><div><div class="t">${esc(d.title)}</div><div class="d">${esc(unitById(d.unit)?.name)} · ${esc(fmtT(d.at))}</div></div><span class="pill ${statusCls(d.status)}">${esc(d.status)}</span></div>`).join("")||'<p class="muted small">Keine offenen Schäden.</p>'}</div></section>
+    <section class="box"><div class="row spread"><h3>Offene Meldungen</h3><a class="btn" href="#v-dmg">Alle</a></div><div class="list">${open.map(d=>`<div class="item clickable" data-open="v-dmg|${d.id}" tabindex="0" role="button"><span class="dot ${d.urgency==="dringend"?"p-bad":"p-warn"}"></span><div><div class="t">${esc(d.title)}</div><div class="d">${esc(unitById(d.unit)?.name)} · ${esc(fmtT(d.at))}</div></div><span class="pill ${statusCls(d.status)}">${esc(d.status)}</span></div>`).join("")||'<p class="muted small">Keine offenen Meldungen.</p>'}</div></section>
     <section class="box"><div class="row spread"><h3>Aufgaben an Mieter</h3><a class="btn" href="#v-tasks">Alle</a></div><div class="list">${(S.assign||[]).filter(a=>a.status==="offen").sort((a,b)=>a.due.localeCompare(b.due)).slice(0,4).map(a=>`<div class="item clickable" data-open="v-tasks|${a.id}" tabindex="0" role="button"><span class="dot ${dueCls(a)}"></span><div><div class="t">${esc(a.title)}</div><div class="d">${esc(unitById(a.unit)?.name)}</div></div><span class="pill ${dueCls(a)}">${esc(dueTxt(a))}</span></div>`).join("")||'<p class="muted small">Keine offenen Aufgaben.</p>'}</div></section>
     <section class="box"><h3>Diese Woche</h3><div class="list">
       ${cws.flatMap(({h,w})=>w.slots.map(s=>({h,s}))).map(({h,s})=>`<div class="item"><span class="dot ${s.done?"p-ok":"p-warn"}"></span><div><div class="t">Nr. ${esc(h)}: ${esc(s.area)}</div><div class="d">${esc(tenantOf(unitById(s.unit))?.name)}, ${esc(short(unitById(s.unit)))}</div></div><span class="pill ${s.done?"p-ok":"p-mute"}">${s.done?"erledigt":"offen"}</span></div>`).join("")}
@@ -547,8 +547,8 @@ V["v-tenants"]=()=>{
       :`<div class="row"><button type="button" class="ghost" data-tdel="${t.id}">Mieter löschen</button><span class="small muted">${delDue(t)?(delDue(t)<today()?"Die Aufbewahrungsfrist ist abgelaufen. Bitte löschen.":"Löschen ab "+fmtD(addDays(delDue(t),1))+" (3 Jahre nach Ende des Auszugsjahres)."):"Für falsch angelegte Mieter oder wenn die Aufbewahrungsfrist abgelaufen ist."}</span></div>`}</section>`;}}
   const act=S.tenants.filter(t=>t.active);const past=S.tenants.filter(t=>!t.active);
   const floorOrd=u=>({"Erdgeschoss":0,"Obergeschoss":1,"Dachgeschoss":2}[u.floor]??3);
-  const hints=u=>{const d=S.damages.filter(x=>x.unit===u.id&&x.status!=="erledigt").length;const a=(S.assign||[]).filter(x=>x.unit===u.id&&x.status==="offen");const over=a.filter(x=>daysUntil(x.due)<0).length;const m=S.messages.filter(x=>x.unit===u.id&&x.unread&&x.from==="tenant").length;
-    return [d?`<span class="hint bad">${d} ${d>1?"Schäden":"Schaden"}</span>`:"",over?`<span class="hint bad">${over} überfällig</span>`:a.length?`<span class="hint">${a.length} Aufgabe${a.length>1?"n":""}</span>`:"",m?`<span class="hint warn">${m} Nachricht${m>1?"en":""}</span>`:""].join("")||'<span class="hint ok">alles ok</span>';};
+  const hints=u=>{const od=S.damages.filter(x=>x.unit===u.id&&x.status!=="erledigt");const d=od.filter(x=>!isReq(x)).length,rq=od.length-d;const a=(S.assign||[]).filter(x=>x.unit===u.id&&x.status==="offen");const over=a.filter(x=>daysUntil(x.due)<0).length;const m=S.messages.filter(x=>x.unit===u.id&&x.unread&&x.from==="tenant").length;
+    return [d?`<span class="hint bad">${d} ${d>1?"Schäden":"Schaden"}</span>`:"",rq?`<span class="hint warn">${rq} ${rq>1?"Anträge":"Antrag"}</span>`:"",over?`<span class="hint bad">${over} überfällig</span>`:a.length?`<span class="hint">${a.length} Aufgabe${a.length>1?"n":""}</span>`:"",m?`<span class="hint warn">${m} Nachricht${m>1?"en":""}</span>`:""].join("")||'<span class="hint ok">alles ok</span>';};
   const tr=u=>{const t=tenantOf(u);if(!t)return `<div class="trow free" data-q="frei ${esc(u.name.toLowerCase())}"><span class="tlage"><b>${esc(short(u))}</b><span>${u.size} m² · ${u.rooms} Zi.</span></span><span class="tname muted">frei</span><span class="tmiete"></span><button type="button" class="mini" data-newfor="${u.id}">+ Mieter anlegen</button></div>`;
     const tc=(u.tenancies||[]).find(x=>x.tenant===t.id);
     return `<button type="button" class="trow" data-open="v-tenants|${t.id}" data-q="${esc((t.name+" "+u.name).toLowerCase())}"><span class="tlage"><b>${esc(short(u))}</b><span>${u.size} m² · ${u.rooms} Zi.</span></span><span class="tname"><b>${esc(t.name)}</b><span>seit ${tc?esc(fmtD(tc.from).slice(3)):"–"}</span></span><span class="tmiete">${u.lease?`<b>${eur(u.lease.cold)}</b><span>kalt</span>`:""}</span><span class="thint">${hints(u)}</span><span class="go">›</span></button>`;};
@@ -1269,7 +1269,7 @@ function openSheet(key){
   let title="",items=[];
   const taskItem=a=>({title:a.title,sub:a.to==="janitor"?"Hausmeister "+S.janitor.name:whoTxt(a),due:a.due,go:"v-tasks|"+a.id});
   if(key==="ll-open"||key==="ll-over"){let l=(S.assign||[]).filter(a=>a.status==="offen");if(key==="ll-over")l=l.filter(a=>daysUntil(a.due)<0);l.sort((a,b)=>a.due.localeCompare(b.due));title=key==="ll-over"?`Überfällige Aufgaben (${l.length})`:`Offene Aufgaben (${l.length})`;items=l.map(taskItem);}
-  if(key==="ll-dmg"){const l=S.damages.filter(d=>d.status!=="erledigt").sort((a,b)=>(b.urgency==="dringend")-(a.urgency==="dringend")||a.at-b.at);title=`Offene Schäden (${l.length})`;items=l.map(d=>({title:d.title,sub:`${tenantOf(unitById(d.unit))?.name||""} · ${unitById(d.unit)?.name||""}`,due:today(),badge:d.status,go:"v-dmg|"+d.id}));}
+  if(key==="ll-dmg"){const l=S.damages.filter(d=>d.status!=="erledigt").sort((a,b)=>(b.urgency==="dringend")-(a.urgency==="dringend")||a.at-b.at);title=`Offene Meldungen (${l.length})`;items=l.map(d=>({title:d.title,sub:`${tenantOf(unitById(d.unit))?.name||""} · ${unitById(d.unit)?.name||""}`,due:today(),badge:d.status,go:"v-dmg|"+d.id}));}
   if(key==="ll-msg"){const us=[...new Set(S.messages.filter(m=>m.unread&&m.from==="tenant").map(m=>m.unit))];title=`Neue Nachrichten (${us.length})`;items=us.map(u=>{const m=S.messages.filter(x=>x.unit===u&&x.unread).at(-1);return {title:tenantOf(unitById(u))?.name||"",sub:m.text,due:today(),badge:"neu",go:"v-msg|"+u}});}
   if(key==="j-open"||key==="j-over"){let l=jOpen();if(key==="j-over")l=l.filter(x=>daysUntil(x.due)<0);title=key==="j-over"?`Überfällig (${l.length})`:`Offene Aufgaben und Schäden (${l.length})`;
     items=l.map(x=>x.k==="task"?{title:x.a.title,sub:"Aufgabe vom Vermieter",due:x.due,go:"h-tasks|"+x.a.id}:{title:x.d.title,sub:`Schaden · ${unitById(x.d.unit)?.name||""} · ${x.d.area}`,due:x.due,go:"h-tasks|"+x.d.id});}
@@ -1440,7 +1440,7 @@ function wireExtra(){
   on("#f-unitedit","submit",(e,f)=>{e.preventDefault();const d=fd(f);const u=unitById(state.unit);change(()=>{u.hnr=d.hnr.trim();u.name=`Nr. ${u.hnr}, ${d.label.trim()}`;u.floor=d.floor;u.size=Number(d.size)||0;u.rooms=Number(d.rooms)||0;});toast("Gespeichert.");});
   on("#unitdel","click",(e,b)=>{const u=unitById(state.unit);if(u.tenant){toast("Erst den Auszug des Mieters eintragen.");return;}if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Wirklich löschen? Nochmal tippen";return;}
     change(()=>{S.units=S.units.filter(x=>x.id!==u.id);S.unitLog=S.unitLog.filter(x=>x.unit!==u.id);S.tenants=S.tenants.filter(t=>t.unit!==u.id);state.unit=null;});toast("Wohnung gelöscht.");});
-  on("#f-meternew","submit",(e,f)=>{e.preventDefault();const d=fd(f);const list=state.unit?unitById(state.unit).meters:S.role==="owner"?S.home.meters:S.houseMeters;change(()=>list.push({id:BE.uuid(),type:d.type,no:d.no.trim(),unit:d.unit,price:Number(String(d.price).replace(",","."))||0,readings:d.v?[{d:d.d||today(),v:Number(String(d.v).replace(",",".")),by:"Erstablesung"}]:[]}));toast("Zähler angelegt.");});
+  on("#f-meternew","submit",(e,f)=>{e.preventDefault();const d=fd(f);const list=state.unit?unitById(state.unit).meters:S.role==="owner"?S.home.meters:S.houseMeters;change(()=>list.push({id:BE.uuid(),type:d.type,no:d.no.trim(),unit:d.unit,price:deNum(d.price),readings:d.v?[{d:d.d||today(),v:deNum(d.v),by:"Erstablesung"}]:[]}));toast("Zähler angelegt.");});
   on("#f-reading","submit",(e,f)=>{e.preventDefault();const d=fd(f);const all=[...S.units.flatMap(u=>u.meters),...S.houseMeters,...(S.home?.meters||[])];const m=all.find(x=>x.id===d.m);if(!m)return;{const v=deNum(d.v),dd=d.d||today();const err=readingErr(m,v,dd);if(err){toast(err);return;}}change(()=>addReading(m,{d:d.d||today(),v:deNum(d.v),by:S.session.name||"Ablesung"}));toast("Zählerstand gespeichert.");});
   on("#f-circnew","submit",(e,f)=>{e.preventDefault();const d=fd(f);const c={no:d.no.trim(),rating:d.rating.trim(),label:d.label.trim(),fi:!!d.fi};if(state.unit&&S.role==="landlord")change(()=>unitById(state.unit).circuits.push(c));else change(()=>S.home.circuits.push({...c,area:d.area.trim()||"Hauptverteiler",parent:d.parent||""}));toast("Eingetragen.");});
   on("[data-circdel]","click",(e,b)=>{const i=Number(b.dataset.circdel);const list=state.unit&&S.role==="landlord"?unitById(state.unit).circuits:S.home.circuits;change(()=>list.splice(i,1));});
@@ -1454,7 +1454,7 @@ function wireExtra(){
   on("#f-utilnew","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>S.emerg.utilities.push({id:BE.uuid(),kind:d.kind,org:d.org.trim(),phone:d.phone.trim(),src:d.src.trim(),tenant:true}));toast("Nummer gespeichert.");});
   on("[data-utildel]","click",(e,b)=>change(()=>S.emerg.utilities=S.emerg.utilities.filter(u=>u.id!==b.dataset.utildel)));
   // Eigenheim-Verträge
-  on("#f-contractnew","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>S.home.contracts.push({id:BE.uuid(),kind:d.kind.trim(),provider:d.provider.trim(),no:d.no.trim(),premium:Number(String(d.premium).replace(",","."))||0,pay:d.pay,due:d.due||"",until:d.until||"",notice:Number(d.notice)||0}));toast("Vertrag gespeichert.");});
+  on("#f-contractnew","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>S.home.contracts.push({id:BE.uuid(),kind:d.kind.trim(),provider:d.provider.trim(),no:d.no.trim(),premium:deNum(d.premium),pay:d.pay,due:d.due||"",until:d.until||"",notice:Number(d.notice)||0}));toast("Vertrag gespeichert.");});
   on("[data-contractdel]","click",(e,b)=>change(()=>S.home.contracts.splice(Number(b.dataset.contractdel),1)));
   // Müll: ICS-Datei und Standorte
   on("#f-ics","submit",async(e,f)=>{e.preventDefault();const file=f.querySelector("[name=ics]").files[0];if(!file)return;const W=S.role==="owner"?S.home.waste:S.waste;
@@ -1561,8 +1561,8 @@ function wireNK(){
   on("[data-nky]","click",(e,b)=>{state.nky=b.dataset.nky;render();});
   on("[data-nkh]","click",(e,b)=>{state.nkh=b.dataset.nkh;render();});
   on("[data-nkp]","change",(e,i)=>change(()=>{P()[i.dataset.nkp]=i.dataset.nkp==="varShare"?Number(i.value):i.value;}));
-  on("#f-nkcost","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>P().costs.push({id:BE.uuid(),kind:d.kind,amount:Number(String(d.amount).replace(/\./g,"").replace(",","."))||0,key:NK_DEFAULT_KEY[d.kind]||"area",meter:NK_DEFAULT_METER[d.kind]||""}));});
-  on("[data-nkca]","change",(e,i)=>change(()=>{P().costs[Number(i.dataset.nkca)].amount=Number(String(i.value).replace(/\./g,"").replace(",","."))||0;}));
+  on("#f-nkcost","submit",(e,f)=>{e.preventDefault();const d=fd(f);change(()=>P().costs.push({id:BE.uuid(),kind:d.kind,amount:deNum(d.amount),key:NK_DEFAULT_KEY[d.kind]||"area",meter:NK_DEFAULT_METER[d.kind]||""}));});
+  on("[data-nkca]","change",(e,i)=>change(()=>{P().costs[Number(i.dataset.nkca)].amount=deNum(i.value);}));
   on("[data-nkck]","change",(e,s)=>change(()=>{const c=P().costs[Number(s.dataset.nkck)];c.key=s.value;if(s.value==="usage"&&!c.meter)c.meter="Wärme";}));
   on("[data-nkcm]","change",(e,s)=>change(()=>{P().costs[Number(s.dataset.nkcm)].meter=s.value;}));
   on("[data-nkcdel]","click",(e,b)=>change(()=>P().costs.splice(Number(b.dataset.nkcdel),1)));
@@ -1597,7 +1597,7 @@ function taxOfKind(k){if(NK_KINDS.includes(k))return "wk_uml";return {"Reparatur
 function finState(){S.fin=S.fin||{tx:[],rules:{},cfg:{skr:"03",berater:"",mandant:"",afa:{}}};S.fin.cfg=S.fin.cfg||{skr:"03",afa:{}};S.fin.cfg.afa=S.fin.cfg.afa||{};S.fin.rules=S.fin.rules||{};return S.fin;}
 const finYear=()=>state.fy||String(new Date().getFullYear());
 const parseAmt=s=>{s=String(s??"").trim().replace(/\s|€|EUR/g,"");if(!s)return NaN;let neg=/^-|-$/.test(s)||/^\(.*\)$/.test(s);s=s.replace(/[-()+]/g,"");
-  if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,"").replace(",",".");else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,"");else s=s.replace(/,/g,"");const v=Number(s);return neg?-v:v;};
+  const c=s.split(",").length-1;if(c===1&&s.lastIndexOf(".")<s.indexOf(","))s=s.replace(/\./g,"").replace(",",".");else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,"");else s=s.replace(/,/g,"");const v=Number(s);return neg?-v:v;};
 const parseDate=s=>{s=String(s||"").trim();let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return `${m[1]}-${m[2]}-${m[3]}`;m=s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/);if(m){const y=m[3].length===2?"20"+m[3]:m[3];return `${y}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;}return "";};
 function csvRows(text){const first=text.split(/\r?\n/).find(l=>l.trim())||"";const del=first.includes("\t")?"\t":(first.split(";").length>=first.split(",").length?";":",");
   const rows=[];let row=[],cur="",q=false;for(let i=0;i<text.length;i++){const c=text[i];
@@ -1935,6 +1935,7 @@ function wireOp(){
 const dmgDue=d=>d.at+(d.urgency==="dringend"?1:7)*864e5; // Richtwert, keine gesetzliche Frist
 const remindText=d=>`Erinnerung zu meiner Meldung „${d.title}“`;
 const dmgReminded=d=>Math.max(0,...S.messages.filter(m=>m.unit===d.unit&&m.from==="tenant"&&String(m.text||"").startsWith(remindText(d))).map(m=>m.at));
+const isReq=d=>d.kind==="bkw"||d.kind==="cert";
 const dmgLate=d=>d.status==="gemeldet"&&Date.now()>dmgDue(d)&&d.kind!=="bkw";
 function dmgDueHtml(d,forTenant){if(d.status!=="gemeldet"||d.kind==="bkw")return "";const late=dmgLate(d);const due=fmtD(iso(new Date(dmgDue(d))));
   if(!forTenant)return late?`<span class="pill p-bad">Rückmeldung überfällig seit ${due}</span>`:`<span class="pill p-mute">Rückmeldung bis ${due}</span>`;
@@ -2283,7 +2284,7 @@ function wireWeg2(){
 }
 
 /* ---------- Kalender (ICS), Eigenheim Plus, Steuer § 35a ---------- */
-const deNum=v=>Number(String(v??"").replace(/\./g,"").replace(",","."))||0;
+const deNum=v=>{const n=parseAmt(v);return Number.isFinite(n)?n:0;};
 const TAX35={hw:{label:"Handwerkerleistung",rate:.2,max:1200},dl:{label:"Haushaltsnahe Dienstleistung",rate:.2,max:4000}};
 const isPlus=()=>!!(S.demo||S.plus);
 function icsEsc(s){return String(s||"").replace(/\\/g,"\\\\").replace(/[;,]/g,m=>"\\"+m).replace(/\r?\n/g,"\\n");}

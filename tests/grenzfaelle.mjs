@@ -25,6 +25,11 @@ const res = await p.evaluate(() => {
   t("Tausenderpunkt und Komma", H.deNum("1.234,56"), 1234.56);
   t("Minus mit Komma", H.deNum("-12,5"), -12.5);
   t("Leere Eingabe = 0", H.deNum(""), 0);
+  t("Punkt als Komma (84.5)", H.deNum("84.5"), 84.5);
+  t("Zählerstand mit Punkt", H.deNum("14231.4"), 14231.4);
+  t("Drei Nachkommastellen mit Komma", H.deNum("1234,567"), 1234.567);
+  t("Tausenderpunkt ohne Komma", H.deNum("8.400"), 8400);
+  t("Englisches Format", H.deNum("1,234.56"), 1234.56);
   // Zähler
   const m = { readings: [{ d: "2026-01-31", v: 100 }, { d: "2026-06-30", v: 200 }] };
   t("Negativer Zählerstand abgelehnt", !!H.readingErr(m, -5, "2026-07-01"), true);

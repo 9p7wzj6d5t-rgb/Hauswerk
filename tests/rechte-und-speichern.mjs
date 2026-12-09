@@ -239,6 +239,11 @@ ok(S.units.find((x) => x.id === "a1").tenancies.find((x) => x.name === "Herr Vog
 UID = users.T; await BE.currentUser();
 r = await BE.load();
 ok(r.S.damages.find((d) => d.id === "bkw1")?.bkw?.decision?.ok === true, "Mieter sieht die Genehmigung");
+UID = users.J; await BE.currentUser();
+r = await BE.load();
+ok(!r.S.damages.some((d) => d.id === "bkw1") && r.S.damages.length >= 1, "Hausmeister sieht keine Anträge der Mieter, aber Schäden");
+const jUpd = await pool.query("select count(*)::int n from items where id = 'bkw1'"); // Gegenprobe: Antrag liegt in der Datenbank
+ok(jUpd.rows[0].n === 1, "Antrag ist gespeichert, nur für den Hausmeister unsichtbar");
 // 11) Zweite Person in der Verwaltung einladen
 UID = users.L; await BE.currentUser(); await BE.load();
 const mcode = await BE.createInvite("manager", "Frau Kranz");
